@@ -51,6 +51,11 @@
 \usepackage{float}
 \usepackage{placeins}
 
+\newcommand{\server}{\mathrm{server}}
+\newcommand{\textday}{\mathrm{day}}
+\DeclareMathOperator{\atanTwo}{atan2}
+\DeclareMathOperator{\R}{R}
+
 \widowpenalty=10000
 \clubpenalty=10000
 
@@ -114,6 +119,15 @@ where the individual components are as follows:
     \caption{Components of the state representation.}
     \label{tab:state_components}
 \end{table}
+While the lowercase variables denote the normalised values, we introduce the following auxiliary, uppercase variables to represent the actual counts
+\begin{align*}
+    N_t & = n_t \cdot N_{\max} \\
+    Q_t & = q_t \cdot Q_{\max} \\
+    D_t & = d_t \cdot D_{\max} = d_t \cdot N_{\max} \cdot C_{\server}
+\end{align*}
+where $N_{\max}$ denotes the maximum number of servers available to our application, $Q_{\max}$ the maximum queue capacity, and $D_{\max}$ the maximum number of requests that can be processed by all available servers during one time step. 
+The latter is therefore given by the maximum number of servers $N_{\max}$ and the processing capacity of one server per time step $C_{server}$, resulting in $D_{\max} = N_{\max} \cdot C_{\server}$.
+All of these constants are hyperparameters to our problem and are configured beforehand.
 
 \noindent
 The action space is given by $\mathcal{A} = \{0,1,2\}$ with the following semantics
@@ -139,7 +153,7 @@ Firstly, there are the action-dependent updates. The number of active servers an
 It starts by decreasing the remaining steps for each pending server.
 This means that we get
 \begin{equation*}
-    p_{k-1,t+1} = p_{k,t}\text{,}\quad k\in {2, ... K} \\
+    p_{k-1,t+1} = p_{k,t}\text{,}\quad k\in {2, \ldots K} \\
 \end{equation*}
 which simply shifts the normalized number of pending servers by one to the next lower count of remaining steps.
 
@@ -150,7 +164,6 @@ The pending servers $p_{1,t}$, which previously only needed one more time step, 
         0\text{,}\quad \text{otherwise} 
     \end{cases}
 \end{equation*}
-where $N_{max}$ is a hyperparameter denoting the maximum number of servers available to our application.
 
 In addition to that, we subtract one active server if $a_t=0$  or add one pending server with the full $K$ steps remaining to the pending server list if $a_t = 2$ (and both are valid actions).
 This yields
@@ -162,10 +175,88 @@ This yields
 \end{equation*}
 
 Secondly, fixed, rule-based system dynamics evolve the queue according to the incoming demand and the current server capacity.
-Therefore, $q_{t+1}$ only depends on $n_{t+1}$, $q_t$ and $d_{t+1}$ and is updated as follows
+Therefore, $q_{t+1}$ only depends on $n_{t+1}$, $q_t$ and $d_{t+1}$.
+The updates are implemented as follows
 \begin{equation*}
-    q_{t+1} = 
+    \begin{split}
+        C_{t+1} &= N_{t+1} \cdot C_{\server} \\
+        A_{t+1} &= Q_t + D_{t+1} \\
+        S_{t+1} &= \min\left\{A_{t+1}, C_{t+1}\right\} \\
+        % L_{t+1} &= \max\left\{0, A_{t+1} - C_{t+1} - Q_{\max}\right\} \\
+        Q_{t+1} &= \min\left\{A_{t+1} - C_{t+1}, Q_{\max}\right\} \\
+        q_{t+1} &= Q_{t+1} / Q_{\max}
+    \end{split}
 \end{equation*}
+where the auxiliary variables indicate the following: $C_{t+1}$ the absolute capacities given the number of active servers, $A_{t+1}$ the number of available requests to process (including arrivals as well as queued requests). 
+Based on these two, $S_{t+1}$ denotes the number of requests that can be served. If there is an overflow, they are added to the queue up to the maximum queue length.
+
+The time is simply forwarded by one step and can be calculated from the current state.
+Given the fixed horizon $T$, the phase is calculated as
+\begin{align*}
+    \theta_t &= 2\pi \frac{t\bmod T}{T}\\
+    & = 2\pi \frac{i}{T}\text{,} \qquad i=(t\bmod T) \in \{0, \ldots, T-1\}
+\end{align*}
+which means that each time step, it advances by
+\begin{equation*}
+    \Delta\theta = \frac{2\pi}{T}
+\end{equation*}
+until it wraps around to $0$ when the next increment would reach $2\pi$.
+This cyclic encoding allows us to compute the next phase directly from the current phase by
+\begin{equation*}
+    \theta_{t+1} = \begin{cases}
+        \theta_t + \Delta\theta\text{,} \quad \text{if} \quad \theta_t < 2\pi - \Delta\theta \\
+        0\text{,} \quad \text{otherwise}
+    \end{cases}
+\end{equation*}
+To recover the phase $\theta_t$ from the sinus and cosinus encodings, $\atanTwo$ gives us the unique solution as follows
+\begin{equation*}
+    \theta_t = \atanTwo\left(\sin(\theta_t), \cos(\theta_t)\right)
+\end{equation*}
+For the next state, we simply use the sinus and cosinus encodings of the advanced the phase.
+
+Lastly, we describe the last mechanism to generate the new demand $d_{t+1}$ based on a workload model, while evidently, the current demand from the current state becomes the previous demand for the next state.
+This model has a deterministic as well as a stochastic component and is additionally configured by the pre-selected scenario.
+Firstly, there is the deterministic computation of the expected arrivals for a given time step $t$, because our model accounts for the varying demands across differnt times of the day.
+While the phase $\theta_t$ determined the position within the episode, the actual time of day (in hours) in the environment is represented by
+\begin{equation*}
+    h_{t} = 24 \frac{t\bmod T_{\textday}}{T_{\textday}}\\
+\end{equation*}
+where $T_{\textday}\in{\mathbb{N}}$ is the number of steps per day, i.e. the full 24h-day is divided into $T_{day}$ simulated hours.
+For the workload, the model considers three peaks, during morning, midday and evening, which each are modeled by a Gaussian function with the following fixed hyperparameters:
+\begin{table}[H]
+    \centering
+    \caption{Hyperparameters of the Gaussian workload peaks}
+    \label{tab:workload_peaks}
+    \begin{tabular}{lccc}
+        \hline
+        \textbf{Peak} & \textbf{Amplitude $A$} & \textbf{Centre $\mu$ (h)} & \textbf{Width $\sigma$ (h)} \\
+        \hline
+        Morning & 120 & 9 & 1.6 \\
+        Midday & 170 & 13 & 2.1 \\
+        Evening & 545 & 18 (20*) & 0.48 \\
+        \hline
+    \end{tabular}
+    \begin{flushleft}
+        \footnotesize *The evening peak is shifted to 20:00 in the \texttt{shifted\_peak} scenario.
+    \end{flushleft}
+\end{table}
+The expected workload $\mu_{t+1}$ is obtained by adding the three Gaussian peaks to a constant baseline of $125$ arrivals per time step. 
+The actual demand is eventually computed by adding a residual $R_t$ to the expected workload:
+\begin{equation*}
+    D_{t+1} = \max\{0, \mathrm{round}(\mu_{{t+1}} + R_{t+1})\}
+\end{equation*}
+This residual however depends on the the previous residual:
+\begin{equation*}
+    R_{t+1} = 0.78 R_{t} + \varepsilon\text{,} \quad \varepsilon \sim \mathcal{N}(0.0, \sigma^2)
+\end{equation*}
+where $\sigma = 42$ in the \texttt{volatile} scenario and $\sigma = 17$ otherwise.
+In the end, we get the new normalized demand by
+\begin{equation*}
+    d_{t+1} = D_{t+1} / D_{\max}
+\end{equation*}
+
+After the transition mechanisms, we conclude the MDP formalization with the reward function $\R: S \times A \times S \rightarrow \mathbb{R}$.
+
 
 % ==================================================
 \subsection{Evaluation of fixed-capacity and reactive-threshold policies}
