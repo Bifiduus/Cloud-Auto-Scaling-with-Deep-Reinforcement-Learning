@@ -160,7 +160,7 @@ which simply shifts the normalized number of pending servers by one to the next 
 The pending servers $p_{1,t}$, which previously only needed one more time step, are now added to the active servers from the previous step, resulting in
 \begin{equation*}
     n_{t+1} = n_t + p_{1,t} - \begin{cases}
-        1 / N_{max}\text{,}\quad \text{if} \quad a_t=0 \\
+        1 / N_{\max}\text{,}\quad \text{if} \quad a_t=0 \\
         0\text{,}\quad \text{otherwise} 
     \end{cases}
 \end{equation*}
@@ -169,7 +169,7 @@ In addition to that, we subtract one active server if $a_t=0$  or add one pendin
 This yields
 \begin{equation*}
     p_{K,t+1} = \begin{cases}
-        1\text{,}\quad \text{if} \quad a_t=2 \\
+        1 / N_{\max}\text{,}\quad \text{if} \quad a_t=2 \\
         0\text{,}\quad \text{otherwise} 
     \end{cases}
 \end{equation*}
@@ -183,7 +183,7 @@ The updates are implemented as follows
         A_{t+1} &= Q_t + D_{t+1} \\
         S_{t+1} &= \min\left\{A_{t+1}, C_{t+1}\right\} \\
         % L_{t+1} &= \max\left\{0, A_{t+1} - C_{t+1} - Q_{\max}\right\} \\
-        Q_{t+1} &= \min\left\{A_{t+1} - C_{t+1}, Q_{\max}\right\} \\
+        Q_{t+1} &= \min\left\{A_{t+1} - S_{t+1}, Q_{\max}\right\} \\
         q_{t+1} &= Q_{t+1} / Q_{\max}
     \end{split}
 \end{equation*}
