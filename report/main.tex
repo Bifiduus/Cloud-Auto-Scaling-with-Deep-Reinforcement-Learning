@@ -110,8 +110,8 @@ where the individual components are as follows:
         \hline
         $n_t$ & Normalized number of active servers. \\
         $q_t$ & Normalized queue length. \\
-        $d_t$ & Current normalized incoming demand. \\
-        $d_{t-1}$ & Previous normalized incoming demand. \\
+        $d_t$ & Normalized current demand. \\
+        $R_{t}$ & Stochastic residual of current arrivals. \\
         $\sin(\theta_t), \cos(\theta_t)$ & Periodic encoding of the time of day. \\
         $p_{k,t}$ & Normalized number of pending servers with $k$ steps remaining. \\
         \hline
@@ -181,14 +181,16 @@ The updates are implemented as follows
     \begin{split}
         C_{t+1} &= N_{t+1} \cdot C_{\server} \\
         A_{t+1} &= Q_t + D_{t+1} \\
-        S_{t+1} &= \min\left\{A_{t+1}, C_{t+1}\right\} \\
-        % L_{t+1} &= \max\left\{0, A_{t+1} - C_{t+1} - Q_{\max}\right\} \\
-        Q_{t+1} &= \min\left\{A_{t+1} - S_{t+1}, Q_{\max}\right\} \\
+        S_{t+1} &= \min\left(A_{t+1}, C_{t+1}\right) \\
+        L_{t+1} &= \max\left(0, A_{t+1} - C_{t+1} - Q_{\max}\right) \\
+        Q_{t+1} &= \min\left(A_{t+1} - S_{t+1}, Q_{\max}\right) \\
         q_{t+1} &= Q_{t+1} / Q_{\max}
     \end{split}
 \end{equation*}
 where the auxiliary variables indicate the following: $C_{t+1}$ the absolute capacities given the number of active servers, $A_{t+1}$ the number of available requests to process (including arrivals as well as queued requests). 
-Based on these two, $S_{t+1}$ denotes the number of requests that can be served. If there is an overflow, they are added to the queue up to the maximum queue length.
+Based on these two, $S_{t+1}$ denotes the number of requests that can be served.
+If there is an overflow, they are added to the queue up to the maximum queue length.
+Requests that could not be processed by the active servers and neither fit into the queue are dropped, which is represented by $L_{t+1}$.
 
 The time is simply forwarded by one step and can be calculated from the current state.
 Given the fixed horizon $T$, the phase is calculated as
@@ -214,7 +216,7 @@ To recover the phase $\theta_t$ from the sinus and cosinus encodings, $\atanTwo$
 \end{equation*}
 For the next state, we simply use the sinus and cosinus encodings of the advanced the phase.
 
-Lastly, we describe the last mechanism to generate the new demand $d_{t+1}$ based on a workload model, while evidently, the current demand from the current state becomes the previous demand for the next state.
+Lastly, we describe the mechanism to generate the new demand $d_{t+1}$ based on a workload model. %, while evidently, the current demand from the current state becomes the previous demand for the next state.
 This model has a deterministic as well as a stochastic component and is additionally configured by the pre-selected scenario.
 Firstly, there is the deterministic computation of the expected arrivals for a given time step $t$, because our model accounts for the varying demands across differnt times of the day.
 While the phase $\theta_t$ determined the position within the episode, the actual time of day (in hours) in the environment is represented by
@@ -222,40 +224,68 @@ While the phase $\theta_t$ determined the position within the episode, the actua
     h_{t} = 24 \frac{t\bmod T_{\textday}}{T_{\textday}}\\
 \end{equation*}
 where $T_{\textday}\in{\mathbb{N}}$ is the number of steps per day, i.e. the full 24h-day is divided into $T_{day}$ simulated hours.
-For the workload, the model considers three peaks, during morning, midday and evening, which each are modeled by a Gaussian function with the following fixed hyperparameters:
+For the workload, the model considers three peaks, during morning, midday and evening, which each are modeled by a Gaussian function $G_i(h_t) = A_i\cdot\exp\left(-\frac{(h_t - c_i)^2}{2\sigma_i^2}\right)$ with the following fixed, but scenario-dependent parametrization:
 \begin{table}[H]
     \centering
     \caption{Hyperparameters of the Gaussian workload peaks}
     \label{tab:workload_peaks}
-    \begin{tabular}{lccc}
-        \hline
-        \textbf{Peak} & \textbf{Amplitude $A$} & \textbf{Centre $\mu$ (h)} & \textbf{Width $\sigma$ (h)} \\
-        \hline
-        Morning & 120 & 9 & 1.6 \\
-        Midday & 170 & 13 & 2.1 \\
-        Evening & 545 & 18 (20*) & 0.48 \\
-        \hline
+    \begin{tabular}{llccc}
+        \toprule
+        \textbf{Peak} & \textbf{i} & \textbf{Amplitude $A_i$} & \textbf{Centre $c_i$ (h)} & \textbf{Width $\sigma_i$ (h)} \\
+        \midrule
+        Morning & 0 & 120 & 9 & 1.6 \\
+        Midday & 1 & 170 & 13 & 2.1 \\
+        Evening & 2 & 545 & 18 (20*) & 0.48 \\
+        \bottomrule
     \end{tabular}
     \begin{flushleft}
         \footnotesize *The evening peak is shifted to 20:00 in the \texttt{shifted\_peak} scenario.
     \end{flushleft}
 \end{table}
-The expected workload $\mu_{t+1}$ is obtained by adding the three Gaussian peaks to a constant baseline of $125$ arrivals per time step. 
-The actual demand is eventually computed by adding a residual $R_t$ to the expected workload:
+The expected arrivals $\lambda_{t+1}$ are obtained by adding the three Gaussian peaks to a constant baseline of $125$ arrivals per time step:
 \begin{equation*}
-    D_{t+1} = \max\{0, \mathrm{round}(\mu_{{t+1}} + R_{t+1})\}
+    \lambda_{t+1} = 125 + \sum_{i=0}^2 G_i(h_{t+1})
+\end{equation*}
+The actual demand is eventually computed by adding a residual $R_t$ to the expected arrivals:
+\begin{equation*}
+    D_{t+1} = \max\left(0, \mathrm{round}(\lambda_{{t+1}} + R_{t+1})\right)
 \end{equation*}
 This residual however depends on the the previous residual:
 \begin{equation*}
-    R_{t+1} = 0.78 R_{t} + \varepsilon\text{,} \quad \varepsilon \sim \mathcal{N}(0.0, \sigma^2)
+    R_{t+1} = 0.78 R_{t} + \varepsilon_{t+1}\text{,} \quad \varepsilon_{t+1} \sim \mathcal{N}(0, \sigma_\varepsilon^2)
 \end{equation*}
-where $\sigma = 42$ in the \texttt{volatile} scenario and $\sigma = 17$ otherwise.
+where the noise parameter depends on the scenario:
+\begin{equation*}
+    \sigma_\varepsilon = \begin{cases}
+        42\text{,} \quad \text{if scenario is} \texttt{volatile}\\
+        17\text{,} \quad \text{otherwise}
+    \end{cases}
+\end{equation*}
 In the end, we get the new normalized demand by
 \begin{equation*}
     d_{t+1} = D_{t+1} / D_{\max}
 \end{equation*}
 
 After the transition mechanisms, we conclude the MDP formalization with the reward function $\R: S \times A \times S \rightarrow \mathbb{R}$.
+It accumulates weighted penalties and costs according to the number of active and pending servers, the queue congestion, whether the action causes server switch and the the number of dropped requests:
+\begin{equation*}
+    \begin{aligned}
+        \R\left(s_t, a_t, s_{t+1}\right) = -\Bigg(
+        &C_{\mathrm{running}} \cdot N_{t+1} \\
+        &+ C_{\mathrm{pending}} \cdot N_{\max}
+            \cdot \sum_{k=1}^{K} p_{k,t+1} \\
+        &+ C_{\mathrm{congestion}} \cdot \frac{Q_{t+1}}{100} \\
+        &+ C_{\mathrm{switch}} \cdot
+        \begin{cases}
+            1, & \text{if } a_t = 0 \lor a_t = 2, \\
+            0, & \text{if } a_t = 1
+        \end{cases} \\
+        &+ C_{\mathrm{drop}} \cdot L_{t+1}
+    \Bigg)
+    \end{aligned}
+\end{equation*}
+where the penalty or cost factors $C_{\{\mathrm{running}, \mathrm{pending}, \mathrm{congestion}, \mathrm{switch}, \mathrm{drop}\}}$ are constant hyperparameters.
+For the other values, it has been shown above how to calculate them given the current or next state respectively.
 
 
 % ==================================================
