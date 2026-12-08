@@ -38,3 +38,5 @@ __MACOSX/
 report/main.pdf
 
 cloud_autoscaling/results/**
+
+cloud_autoscaling/*.csv

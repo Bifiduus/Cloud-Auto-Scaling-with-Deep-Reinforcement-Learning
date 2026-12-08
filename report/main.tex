@@ -475,4 +475,54 @@ the very small drop rate on the volatile workload. This result should
 therefore be considered alongside the application's acceptable request-loss
 limit, rather than relying on reward alone.
 
+% ==================================================
+\section{Deep Q-Learning}
+% ==================================================
+
+% --------------------------------------------------
+\subsection{Implementation of the DQN}
+% --------------------------------------------------
+We implemented the DQN agent in the \texttt{agents} folder as
+\texttt{dqn\_agent.py}, with its Q-network in \texttt{networks.py} and
+its replay buffer in \texttt{replay\_buffers.py}.
+
+% --------------------------------------------------
+\subsection{Assets of the DQN}
+% --------------------------------------------------
+\textbf{TODO}
+
+% --------------------------------------------------
+\subsection{Termination versus truncation}
+% --------------------------------------------------
+Looking at the code, we noticed that \texttt{terminated} is always set
+to \texttt{False}. This is consistent with the MDP of the project, which
+has no terminal state: the system keeps running indefinitely. The only
+way an episode ends is through \texttt{truncated}, which is triggered
+once a full simulated day has elapsed, i.e.\ after $T = 288$ steps.
+
+This distinction matters for the TD target. With $\gamma$ the discount
+factor and $\theta^-$ the parameters of the target network, it reads
+\begin{equation*}
+    y_t = r_t + \gamma \, (1 - \mathtt{terminated}_t)
+    \max_{a'} Q_{\theta^-}(s_{t+1}, a').
+\end{equation*}
+Since \texttt{terminated} is always \texttt{False}, we always bootstrap
+from the value of the next state, including at the last step of a day.
+This is the correct behaviour here, because the end of a day is only a
+time limit imposed by the simulation and not a property of the
+environment: the next state (the beginning of the following day) is
+well defined, and the cyclic time encoding in the state
+($\sin\theta_t, \cos\theta_t$) lets the agent recognise it.
+
+Conversely, treating the end of the day as a terminal state would set
+the target to $y_t = r_t$ at the last step. The agent would then learn
+that nothing of value follows the end of a day, even though the load
+and the servers are still active, and may adopt undesired behaviour at
+the end of the episode (e.g.\ neglecting the queue or the pending
+servers). Moreover, such a terminal state would not be natural, as it
+would have to be defined artificially at a given time of the day.
+For these reasons, \texttt{terminated} is kept at \texttt{False} in the
+environment, and the episode boundary is only handled through
+\texttt{truncated}.
+
 \end{document}
