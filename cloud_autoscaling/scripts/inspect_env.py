@@ -1,9 +1,10 @@
 from pathlib import Path
 import sys
 
+# Allow running via `python scripts/inspect_env.py` from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from cloud_scaling import CloudAutoScalingEnv, CloudConfig
+from environment import CloudAutoScalingEnv, CloudConfig  # noqa: E402
 
 def main():
     actions = [0, 0, 0, 1, 2, 2, 1, 1, 2, 0, 1, 1, 1, 2, 1, 1]

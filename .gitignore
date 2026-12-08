@@ -36,3 +36,5 @@ __MACOSX/
 *.snm
 
 report/main.pdf
+
+cloud_autoscaling/results/**

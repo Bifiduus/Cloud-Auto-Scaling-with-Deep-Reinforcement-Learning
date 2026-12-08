@@ -1,9 +1,20 @@
 """Reference non-learning controllers. Students should design a stronger baseline."""
 from __future__ import annotations
+from abc import ABC, abstractmethod
 import numpy as np
 
+class Policy(ABC):
+    def reset(self, seed: int | None = None) -> None:
+        """Reset policy state and initialize its RNG."""
+        pass
 
-class PersonalPolicy:
+
+    @abstractmethod
+    def act(self, observation: np.ndarray, info: dict) -> int:
+        """Choose an action given the observation and optional info."""
+        ...
+
+class PersonalPolicy(Policy):
     """We try to look at the previous evolution of demand on the 2 last steps to adapt to estimated future demand."""
 
     def __init__(self, env, upper: float = 0.8, lower: float = 0.35):
@@ -11,6 +22,11 @@ class PersonalPolicy:
         self.upper = upper
         self.lower = lower
         self.previous_demand = []
+
+
+    def reset(self, seed: int | None = None) -> None:
+        self.previous_demand = []
+
 
     def act(self, observation: np.ndarray, info: dict) -> int:
         cfg = self.env.cfg
@@ -32,11 +48,8 @@ class PersonalPolicy:
 
         return 1
 
-    def reset(self):
-        self.previous_demand = []
 
-
-class FixedCapacityPolicy:
+class FixedCapacityPolicy(Policy):
     def __init__(self, env, servers: int = 5):
         self.env = env
         self.servers = servers
@@ -51,7 +64,7 @@ class FixedCapacityPolicy:
         return 1
 
 
-class ThresholdPolicy:
+class ThresholdPolicy(Policy):
     """Simple reactive policy with hysteresis; not an optimized controller."""
 
     def __init__(self, env, upper: float = 0.8, lower: float = 0.35):
@@ -70,9 +83,15 @@ class ThresholdPolicy:
         return 1
 
 
-class RandomPolicy:
+class RandomPolicy(Policy):
     def __init__(self, seed: int = 123):
-        self.rng = np.random.default_rng(seed)
+        self.initial_seed = seed
+        self.reset(seed)
+
+    def reset(self, seed: int | None = None) -> None:
+        self.rng = np.random.default_rng(self.initial_seed if seed is None else seed)
 
     def act(self, observation: np.ndarray, info: dict) -> int:
         return int(self.rng.integers(0, 3))
+
+

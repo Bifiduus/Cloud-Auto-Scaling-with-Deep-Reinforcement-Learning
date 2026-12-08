@@ -2,7 +2,8 @@
 import numpy as np
 import pytest
 from gymnasium.utils.env_checker import check_env
-from cloud_scaling import CloudAutoScalingEnv, CloudConfig
+
+from environment import CloudAutoScalingEnv, CloudConfig
 
 
 def test_gymnasium_api():
