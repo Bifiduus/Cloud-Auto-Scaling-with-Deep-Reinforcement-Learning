@@ -9,6 +9,6 @@ def load_config(config_path: Path) -> dict:
     return config
 
 
-def save_config(config: dict, output_dir: Path):    
-    with (output_dir / f'{config["experiment"]["name"]}.yaml').open("w") as file:
+def save_config(config: dict, output_path: Path):    
+    with output_path.open("w") as file:
         yaml.safe_dump(config, file, sort_keys=False)
