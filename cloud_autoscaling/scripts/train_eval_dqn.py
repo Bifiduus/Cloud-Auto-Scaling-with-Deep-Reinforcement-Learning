@@ -7,18 +7,16 @@ import sys
 from pathlib import Path
 import numpy as np
 
-# Allow running via `python scripts/evaluate.py` from the repository root.
+# Allow running via `python scripts/train_eval_dqn.py` from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agents.dqn_agent import DQNAgent
+from agents.dqn import DQNPolicy
+from agents.networks import MLPQNetwork
 from environment import CloudAutoScalingEnv, CloudConfig
-from training.trainer import train_dqn
-from training.evaluation import (
-    create_baseline_policies,
-    rollout_dqn,
-)
+from train import train_policy
+from eval import evaluate_policy
 from utils.seeding import EVALUATION_SEEDS, TRAINING_SEEDS
-from utils.config import load_config
+from utils.config import load_config, save_config
 
 
 def main():
@@ -45,36 +43,39 @@ def main():
     
     env = CloudAutoScalingEnv(CloudConfig(scenario=scenario))
 
-    try:
-        rows = []
-        for seed in TRAINING_SEEDS:
-            seed_sequence = np.random.SeedSequence(
-                seed
-            )
-
-            agent_seed, replay_seed = tuple([child.generate_state(1)[0] for child in seed_sequence.spawn(2)])
-
-            policy = DQNAgent(
+    match config["network"]["type"]:
+        case "mlp":
+            q_network_factory = lambda: MLPQNetwork(
                 observation_dim=config["network"]["observation_dim"],
                 action_dim=config["network"]["action_dim"],
                 hidden_dims=config["network"]["hidden_dims"],
+            )
+
+        case _:
+            raise ValueError(f"Expected network type to be in ['mlp'], but got {config['network']['type']}")
+
+    try:
+        rows = []
+        for seed in TRAINING_SEEDS:
+            policy = DQNPolicy(
+                action_dim=config["network"]["action_dim"],
+                q_network_factory=q_network_factory,
                 learning_rate=config["dqn"]["learning_rate"],
                 gamma=config["dqn"]["gamma"],
                 batch_size=config["dqn"]["batch_size"],
                 replay_capacity=config["dqn"]["replay_capacity"],
                 target_update_freq=config["dqn"]["target_update_freq"],
-                agent_rng=np.random.default_rng(agent_seed),
-                replay_rng=np.random.default_rng(replay_seed),
+                seed=seed
             )
 
-            training_results = train_dqn(
+            training_results = train_policy(
                 env,
                 policy,
                 seed,
                 config
             )    
 
-            results = rollout_dqn(
+            results = evaluate_policy(
                 env=env,
                 policy=policy,
                 seeds=seeds,

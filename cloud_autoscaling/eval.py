@@ -1,39 +1,37 @@
-from agents.baseline_agents import (
-    Policy,
-    PersonalPolicy,
-    FixedCapacityPolicy,
-    ThresholdPolicy,
-    RandomPolicy,
-)
-from agents.dqn_agent import DQNAgent
+from agents.baselines import Policy
 
+# from agents.baselines import (
+#     PersonalPolicy,
+#     FixedCapacityPolicy,
+#     ThresholdPolicy,
+#     RandomPolicy,
+# )
 
-def create_baseline_policies(env) -> dict[str, Policy]:
-    return {
-        "personal": PersonalPolicy(env),
-        "fixed5": FixedCapacityPolicy(env, servers=5),
-        "threshold": ThresholdPolicy(env),
-        "random": RandomPolicy(),
-    }
+# def create_baseline_policies(env) -> dict[str, Policy]:
+#     return {
+#         "personal": PersonalPolicy(env),
+#         "fixed5": FixedCapacityPolicy(env, servers=5),
+#         "threshold": ThresholdPolicy(env),
+#         "random": RandomPolicy(),
+#     }
     
 
-def rollout_dqn(
+def evaluate_policy(
     env,
-    policy: DQNAgent,
+    policy: Policy,
     seeds: list[int],
 ) -> list[dict]:
-
     rows = []
 
     for seed in seeds:
-        # policy.reset(seed=seed)
+        policy.reset(seed=seed)
         obs, info = env.reset(seed=seed)
 
         total_reward = 0.0
         switches = 0
 
         while True:
-            action = policy.act(obs, epsilon=0.0)
+            action = policy.act(obs, info, epsilon=0.0)
 
             obs, reward, terminated, truncated, info = env.step(action)
 

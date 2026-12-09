@@ -1,18 +1,8 @@
 """Reference non-learning controllers. Students should design a stronger baseline."""
-from __future__ import annotations
-from abc import ABC, abstractmethod
 import numpy as np
 
-class Policy(ABC):
-    def reset(self, seed: int | None = None) -> None:
-        """Reset policy state and initialize its RNG."""
-        pass
+from agents.base import Policy
 
-
-    @abstractmethod
-    def act(self, observation: np.ndarray, info: dict) -> int:
-        """Choose an action given the observation and optional info."""
-        ...
 
 class PersonalPolicy(Policy):
     """We try to look at the previous evolution of demand on the 2 last steps to adapt to estimated future demand."""
@@ -23,12 +13,10 @@ class PersonalPolicy(Policy):
         self.lower = lower
         self.previous_demand = []
 
-
     def reset(self, seed: int | None = None) -> None:
         self.previous_demand = []
 
-
-    def act(self, observation: np.ndarray, info: dict) -> int:
+    def act(self, observation: np.ndarray, info: dict, **kwargs) -> int:
         cfg = self.env.cfg
         active, pending = info["active_servers"], info["pending_servers"]
         demand = info["arrivals"] + info["queue"]
@@ -54,7 +42,7 @@ class FixedCapacityPolicy(Policy):
         self.env = env
         self.servers = servers
 
-    def act(self, observation: np.ndarray, info: dict) -> int:
+    def act(self, observation: np.ndarray, info: dict, **kwargs) -> int:
         active = info["active_servers"]
         pending = info["pending_servers"]
         if active + pending < self.servers:
@@ -72,7 +60,7 @@ class ThresholdPolicy(Policy):
         self.upper = upper
         self.lower = lower
 
-    def act(self, observation: np.ndarray, info: dict) -> int:
+    def act(self, observation: np.ndarray, info: dict, **kwargs) -> int:
         cfg = self.env.cfg
         active, pending = info["active_servers"], info["pending_servers"]
         demand = info["arrivals"] + info["queue"]
@@ -91,7 +79,5 @@ class RandomPolicy(Policy):
     def reset(self, seed: int | None = None) -> None:
         self.rng = np.random.default_rng(self.initial_seed if seed is None else seed)
 
-    def act(self, observation: np.ndarray, info: dict) -> int:
+    def act(self, observation: np.ndarray, info: dict, **kwargs) -> int:
         return int(self.rng.integers(0, 3))
-
-

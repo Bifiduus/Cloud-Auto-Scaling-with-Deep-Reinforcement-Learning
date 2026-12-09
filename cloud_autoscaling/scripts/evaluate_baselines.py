@@ -6,11 +6,11 @@ import csv
 import sys
 from pathlib import Path
 
-# Allow running via `python scripts/evaluate.py` from the repository root.
+# Allow running via `python scripts/evaluate_baselines.py` from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agents.baseline_agents import PersonalPolicy, FixedCapacityPolicy, ThresholdPolicy, RandomPolicy  # noqa: E402
-from environment import CloudAutoScalingEnv, CloudConfig  # noqa: E402
+from agents.baselines import PersonalPolicy, FixedCapacityPolicy, ThresholdPolicy, RandomPolicy
+from environment import CloudAutoScalingEnv, CloudConfig
 
 
 def rollout(env, policy, seed: int):

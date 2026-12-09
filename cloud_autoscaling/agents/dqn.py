@@ -1,60 +1,78 @@
-"""Student work: implement DQN + replay + target network here.
-
-Do not import or use the simulator's internal hidden variables during action
-selection. `observation` is the agent's input; `info` is for diagnostics only.
-"""
-from collections.abc import Sequence
+"""Learning controllers based on Deep Q-Networks."""
+from __future__ import annotations
+from typing import Any, Callable
 
 import numpy as np
+
 import torch
 import torch.nn as nn
 import torch.optim as optim
 
-from .replay_buffers import ReplayBuffer
-from .networks import MLPQNetwork
+from agents.base import LearningPolicy
+from agents.networks import QNetwork
+from agents.replay_buffers import ReplayBuffer
 
 
-class DQNAgent:
+class DQNPolicy(LearningPolicy):
     def __init__(
         self, 
-        observation_dim: int, 
         action_dim: int, 
-        hidden_dims: Sequence[int],
+        q_network_factory: Callable[[], QNetwork],
         learning_rate: float,
-        gamma: float,
         batch_size: int,
+        gamma: float,
         replay_capacity: int,
         target_update_freq: int,
-        agent_rng: np.random.Generator,
-        replay_rng: np.random.Generator,
+        seed: int,
         device: torch.device = torch.device("cpu")
     ):
         # TODO: Q network, target network, optimizer, replay buffer.
-        self.gamma = gamma
-        self.actions: Sequence[int] = np.arange(action_dim)
+        self.actions = np.arange(action_dim, dtype=np.int32)
 
+        self.learning_rate = learning_rate
         self.batch_size = batch_size
         
+        self.gamma = gamma
         assert target_update_freq > 0, f"Expected target_update_freq > 0, but got {target_update_freq}"
         self.target_update_freq = target_update_freq
-        self.learn_step = 0
+        self.replay_capacity = replay_capacity
 
+        self.seed = seed
+        seed_sequence = np.random.SeedSequence(seed)
+        agent_seed, replay_seed = tuple([child.generate_state(1)[0] for child in seed_sequence.spawn(2)])
+        self.rng = np.random.default_rng(agent_seed)
+
+        self.replay_buffer = ReplayBuffer(capacity=replay_capacity, rng=np.random.default_rng(replay_seed))
+
+        torch.manual_seed(seed)
         self.device = torch.device(device)
-
-        self.q_network = MLPQNetwork(observation_dim, action_dim, hidden_dims).to(self.device)
-        self.target_network = MLPQNetwork(observation_dim, action_dim, hidden_dims).to(self.device)
+        if torch.cuda.is_available() and self.device.type == "cuda":
+            torch.cuda.manual_seed_all(seed)
+        self.q_network = q_network_factory().to(self.device)
+        self.target_network = q_network_factory().to(self.device)
         self.target_network.load_state_dict(self.q_network.state_dict())
         self.target_network.requires_grad_(False)
         self.target_network.eval()
 
         self.optimizer = optim.RMSprop(self.q_network.parameters(), lr=learning_rate)
+
+        self.learn_step = 0
+
         self.loss_fn = nn.SmoothL1Loss() # nn.MSELoss()
 
-        self.replay_buffer = ReplayBuffer(capacity=replay_capacity, rng=replay_rng)
+    def reset(self, seed: int | None = None) -> None:
+        seed_sequence = np.random.SeedSequence(
+            self.seed if seed is None else seed
+        )
 
-        self.rng = agent_rng
+        agent_seed, _ = [
+            child.generate_state(1)[0]
+            for child in seed_sequence.spawn(2)
+        ]
 
-    def act(self, observation, epsilon: float = 0.0) -> int:
+        self.rng = np.random.default_rng(agent_seed)
+
+    def act(self, observation: np.ndarray, info: dict, epsilon: float = 0.0, **kwargs) -> int:
         # TODO: epsilon-greedy action selection.
         assert 0.0 <= epsilon <= 1.0, f"Expected epsilon to be in [0, 1], but got {epsilon}"
 
@@ -72,7 +90,7 @@ class DQNAgent:
         return int(action)
 
 
-    def update(self, state, action, reward, next_state, terminated, truncated) -> float:
+    def update(self, state: np.ndarray, action: int, reward: float, next_state: np.ndarray, terminated: bool, truncated: bool, **kwargs) -> Any:
         # TODO: store transition, sample minibatch, compute TD target,
         # detach target, optimize, periodically synchronize target network.
         # Document handling of time-limit truncation in the report.
@@ -91,7 +109,7 @@ class DQNAgent:
 
         # Sample minibatch
         mini_batch = self.replay_buffer.sample(self.batch_size)
-        states, actions, rewards, next_states, terminated, truncated = zip(*mini_batch)
+        states, actions, rewards, next_states, terminated_batch, truncated_batch = zip(*mini_batch)
 
         states = torch.as_tensor(
             np.stack(states),
@@ -113,8 +131,8 @@ class DQNAgent:
             dtype=torch.float32,
             device=self.device
         )
-        terminated = torch.as_tensor( # always False
-            terminated,
+        terminated_tensor = torch.as_tensor( # always False
+            terminated_batch,
             dtype=torch.bool,
             device=self.device
         )
@@ -123,7 +141,7 @@ class DQNAgent:
         with torch.no_grad():
             next_q_values = self.target_network(next_states)  
             max_next_q_values = next_q_values.max(dim=1).values
-            targets = rewards + self.gamma * (~terminated).float() * max_next_q_values
+            targets = rewards + self.gamma * (~terminated_tensor).float() * max_next_q_values
 
         # Compute current prediction
         q_values = self.q_network(states)
@@ -144,13 +162,16 @@ class DQNAgent:
 
         return loss.item()
         
-        
     def state_dict(self) -> dict:
         return {
             "q_network": self.q_network.state_dict(),
             "target_network": self.target_network.state_dict(),
             "optimizer": self.optimizer.state_dict(),
             "learn_step": self.learn_step,
+            "replay_buffer": self.replay_buffer.state_dict(),
+            "agent_rng_state": self.rng.bit_generator.state,
+            "torch_rng_state": torch.get_rng_state(),
+            "cuda_rng_state": torch.cuda.get_rng_state_all() if self.device.type == "cuda" else None,
         }   
 
     def load_state_dict(self, state_dict: dict):
@@ -158,3 +179,9 @@ class DQNAgent:
         self.target_network.load_state_dict(state_dict["target_network"])
         self.optimizer.load_state_dict(state_dict["optimizer"])
         self.learn_step = state_dict["learn_step"]
+
+        self.replay_buffer.load_state_dict(state_dict["replay_buffer"])
+        self.rng.bit_generator.state = state_dict["agent_rng_state"]
+        torch.set_rng_state(state_dict["torch_rng_state"])
+        if self.device.type == "cuda" and state_dict["cuda_rng_state"] is not None:
+            torch.cuda.set_rng_state_all(state_dict["cuda_rng_state"])

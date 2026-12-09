@@ -1,12 +1,8 @@
 experiment:
-  name: dqn_daily
-  scenario: daily
-  policy: dqn 
-
-observation:
-  mode: full
+  name: dqn_mlp
 
 network:
+  type: mlp
   observation_dim: 8
   action_dim: 3
   hidden_dims: [128, 128]
@@ -21,15 +17,10 @@ dqn:
 exploration:
   epsilon_start: 1.0
   epsilon_end: 0.05
-  # epsilon_reset: ...  # maybe reset to a higher value at the start of a day?
   epsilon_decay_factor: 0.99
+  # epsilon_reset: ...  # maybe reset to a higher value at the start of a day?
 
 training:
-  num_days: 100
-  eval_freq: 10
-
-checkpoint:
-  save_freq: 10000
-  save_best: true
+  num_days: 100  # epsiodes
 
 device: cpu

@@ -1,5 +1,7 @@
+import copy
 from collections import deque
 import numpy as np
+
 
 class ReplayBuffer:
     def __init__(self, capacity: int, rng: np.random.Generator) -> None:
@@ -32,6 +34,20 @@ class ReplayBuffer:
 
     def __len__(self) -> int:
         return len(self.buffer)
+
+    def state_dict(self) -> dict:
+        return {
+            "buffer": copy.deepcopy(self.buffer),
+            "capacity": self.buffer.maxlen,
+            "rng_state": copy.deepcopy(self.rng.bit_generator.state),
+        }
+
+    def load_state_dict(self, state_dict: dict) -> None:
+        self.buffer = deque(
+            copy.deepcopy(state_dict["buffer"]),
+            maxlen=state_dict["capacity"]
+        )
+        self.rng.bit_generator.state = state_dict["rng_state"]
 
 
 class PrioritizedReplayBuffer:
@@ -94,7 +110,32 @@ class PrioritizedReplayBuffer:
         batch_indices: np.ndarray,
         batch_priorities: np.ndarray
     ) -> None:
-        self.priorities[batch_indices] = batch_priorities + 1e-6
+        # Old version: maybe repeated indices can occur so that the indexing assignment with duplicate indices does not guarantee that the largest priority wins.
+        # self.priorities[batch_indices] = batch_priorities + 1e-6
+        
+        for idx in np.unique(batch_indices):
+            priority = batch_priorities[batch_indices == idx].max()
+            self.priorities[idx] = priority + 1e-6        
 
     def __len__(self) -> int:
         return len(self.buffer)
+
+    def state_dict(self) -> dict:
+        return {
+            "buffer": copy.deepcopy(self.buffer),
+            "capacity": self.capacity,
+            "priorities": self.priorities.copy(),
+            "pos": self.pos,
+            "rng_state": copy.deepcopy(self.rng.bit_generator.state),
+            "alpha": self.alpha,
+        }
+
+    def load_state_dict(self, state_dict: dict) -> None:
+        self.buffer = copy.deepcopy(state_dict["buffer"])
+        self.capacity = state_dict["capacity"]
+        self.priorities = state_dict["priorities"].copy()
+        self.pos = state_dict["pos"]
+        self.rng.bit_generator.state = copy.deepcopy(
+            state_dict["rng_state"]
+        )
+        self.alpha = state_dict["alpha"]
