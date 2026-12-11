@@ -1,27 +1,27 @@
 """Evaluate provided non-learning policies with matched workload seeds."""
 from __future__ import annotations
+from utils.seeding import TRAINING_SEEDS, EVALUATION_SEEDS
+from utils.config import load_config, save_config
+from agents.networks import MLPQNetwork
+from agents.dqn import DQNPolicy
+from agents.baselines import (
+    PersonalPolicy,
+    FixedCapacityPolicy,
+    ThresholdPolicy,
+    RandomPolicy,
+)
+from eval import evaluate_policy
+from train import train_policy
+from environment.env import CloudAutoScalingEnv, CloudConfig
 
 import argparse
 import csv
 import sys
 from pathlib import Path
 
-# Allow running via `python scripts/run_experiments.py` from the repository root.
+# Allow running via `python scripts/run_experiments.py` from the
+# repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from environment.env import CloudAutoScalingEnv, CloudConfig
-from train import train_policy
-from eval import evaluate_policy
-from agents.baselines import (
-    PersonalPolicy, 
-    FixedCapacityPolicy, 
-    ThresholdPolicy,
-    RandomPolicy,
-)
-from agents.dqn import DQNPolicy
-from agents.networks import MLPQNetwork
-from utils.config import load_config, save_config
-from utils.seeding import TRAINING_SEEDS, EVALUATION_SEEDS
 
 
 def save_csv(rows: list[dict], output_file: Path):
@@ -50,19 +50,21 @@ def run_baselines(env, scenario: str, output_dir: Path):
     save_csv(rows, output_dir / f"eval_baselines_{scenario}.csv")
 
 
-def run_dqn(env, scenario: str, config: dict, output_dir: Path):
+def run_dqn(env, scenario: str, config: dict, output_dir: Path,
+            load_dir: Path | None = None):
     name = config["experiment"]["name"]
-    
+
     match config["network"]["type"]:
         case "mlp":
-            q_network_factory = lambda: MLPQNetwork(
+            def q_network_factory(): return MLPQNetwork(
                 observation_dim=config["network"]["observation_dim"],
                 action_dim=config["network"]["action_dim"],
                 hidden_dims=config["network"]["hidden_dims"],
             )
 
         case _:
-            raise ValueError(f"Unsupported network type: {config['network']['type']}")
+            raise ValueError(
+                f"Unsupported network type: {config['network']['type']}")
 
     train_rows = []
     eval_rows = []
@@ -78,17 +80,24 @@ def run_dqn(env, scenario: str, config: dict, output_dir: Path):
             seed=seed
         )
 
-        train_results = [
-            {
-                "policy": name,
-                "scenario": scenario,
-                "train_seed": seed,
-                **row,
-            }
-            for row in train_policy(env, policy, seed, config)
-        ]
-        save_csv(train_results, output_dir / f"train_{name}_seed{seed}_{scenario}.csv")
-        train_rows.extend(train_results)
+        model_file = f"{name}_seed{seed}_{scenario}.pt"
+        if load_dir is not None:
+            policy.load(load_dir / model_file)
+
+        else:
+            train_results = [
+                {
+                    "policy": name,
+                    "scenario": scenario,
+                    "train_seed": seed,
+                    **row,
+                }
+                for row in train_policy(env, policy, seed, config)
+            ]
+            save_csv(train_results, output_dir /
+                     f"train_{name}_seed{seed}_{scenario}.csv")
+            train_rows.extend(train_results)
+            policy.save(output_dir / f"{name}_seed{seed}_{scenario}.pt")
 
         eval_results = [
             {
@@ -99,10 +108,12 @@ def run_dqn(env, scenario: str, config: dict, output_dir: Path):
             }
             for row in evaluate_policy(env, policy, EVALUATION_SEEDS[scenario])
         ]
-        save_csv(eval_results, output_dir / f"eval_{name}_seed{seed}_{scenario}.csv")
+        save_csv(eval_results, output_dir /
+                 f"eval_{name}_seed{seed}_{scenario}.csv")
         eval_rows.extend(eval_results)
 
-    save_csv(train_rows, output_dir / f"train_{name}_{scenario}.csv")
+    if train_rows:
+        save_csv(train_rows, output_dir / f"train_{name}_{scenario}.csv")
     save_csv(eval_rows, output_dir / f"eval_{name}_{scenario}.csv")
 
 
@@ -128,13 +139,18 @@ def main():
         type=Path,
         required=True
     )
+    parser.add_argument(
+        "--load_dir",
+        type=Path,
+        default=None,
+    )
     args = parser.parse_args()
 
     method = args.method
     scenario = args.scenario
     output_dir = args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
-    
+
     env = CloudAutoScalingEnv(
         CloudConfig(
             scenario=scenario
@@ -150,7 +166,7 @@ def main():
                 parser.error("--config is required for methods 'dqn' or 'all'")
 
             config = load_config(args.config)
-            run_dqn(env, scenario, config, output_dir)
+            run_dqn(env, scenario, config, output_dir, args.load_dir)
             save_config(config, output_dir / "config.yaml")
 
     finally:

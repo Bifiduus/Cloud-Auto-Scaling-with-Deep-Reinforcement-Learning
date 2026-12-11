@@ -17,7 +17,7 @@ dqn:
 exploration:
   epsilon_start: 1.0
   epsilon_end: 0.05
-  epsilon_decay_factor: 0.99
+  epsilon_decay_factor: 0.963
   # epsilon_reset: ...  # maybe reset to a higher value at the start of a day?
 
 training:
