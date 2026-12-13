@@ -64,11 +64,3 @@ python scripts/evaluate.py --scenario daily --episodes 10 --output baseline_dail
 python scripts/evaluate.py --scenario volatile --episodes 10 --output baseline_volatile.csv
 python scripts/evaluate.py --scenario shifted_peak --episodes 10 --output baseline_shifted_peak.csv
 ```
-
-When csv files are built with the previous commands, we can do the following command from 'cloud_autoscaling/' :
-
-```bash
-python scripts/evaluate_baselines.py --input-dir .
-```
-
-This will compute the mean of the metrics for each (scenario, baseline)

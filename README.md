@@ -1,93 +1,153 @@
-# Mini_Project_RL_2
+# Cloud Auto-Scaling with Deep Reinforcement Learning
 
+M2 Artificial Intelligence mini-project (2026–2027) — Jonas Keller, Loïc Thin.
 
+A DQN controller decides, every 5 simulated minutes, whether to add, remove or keep cloud servers,
+and is compared with non-learning baselines on synthetic workloads.
 
-## Getting started
+## Repository layout
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+| Path | Content |
+|---|---|
+| `cloud_autoscaling/` | code: simulator, baselines, DQN, training/evaluation scripts |
+| `cloud_autoscaling/README.md` | original starter-kit description (environment, API, observation, actions) |
+| `report/` | LaTeX report (`main.tex`) |
+| `assignment.pdf` | project statement |
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Setup
 
-## Add your files
+Python 3.11 or 3.12. All commands below are run from `cloud_autoscaling/`.
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
+```bash
+cd cloud_autoscaling
+python3 -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pytest -q                  # simulator tests
 ```
-cd existing_repo
-git remote add origin https://gitlab.emi.u-bordeaux.fr/lthin/mini_project_rl_2.git
-git branch -M main
-git push -uf origin main
-```
 
-## Integrate with your tools
+## Project files
 
-* [Set up project integrations](https://gitlab.emi.u-bordeaux.fr/lthin/mini_project_rl_2/-/settings/integrations)
+| File | Role |
+|---|---|
+| `environment/env.py`, `environment/workload.py` | Gymnasium simulator and the three synthetic demand profiles (`daily`, `volatile`, `shifted_peak`) |
+| `agents/base.py` | `Policy` and `LearningPolicy` interfaces |
+| `agents/baselines.py` | fixed-capacity, reactive threshold, random, and our trend-based `PersonalPolicy` |
+| `agents/dqn.py` | DQN: experience replay, target network, epsilon-greedy, save/load |
+| `agents/networks.py` | MLP Q-network |
+| `agents/replay_buffers.py` | uniform and prioritized replay buffers |
+| `train.py` | training loop (one episode = one simulated day of 288 steps) |
+| `eval.py` | greedy evaluation (epsilon = 0) on fixed seeds |
+| `utils/seeding.py` | training and evaluation seeds |
+| `utils/config.py` | YAML configuration loading/saving |
+| `config/dqn.yaml` | main DQN configuration |
+| `config/dqn_test.yaml` | same configuration with 3 training days, for quick tests |
+| `scripts/run_experiments.py` | runs baselines and/or DQN (train, save, evaluate) for one scenario |
+| `scripts/plot_results.py` | learning curves and LaTeX comparison table from the CSV outputs |
+| `tests/test_cloud_env.py` | simulator invariants |
 
-## Collaborate with your team
+## Seeds
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Defined in `cloud_autoscaling/utils/seeding.py`:
 
-## Test and Deploy
+- **Training seeds** (independent DQN runs): 42, 123, 456.
+- **Evaluation seeds** (shared by all controllers): 1000–1009 (`daily`), 2000–2009 (`volatile`), 3000–3009 (`shifted_peak`).
 
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+Training and evaluation seeds are disjoint. Every controller is evaluated on exactly the same workloads.
 
 ## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+### Quick test (2 training days, a few seconds per run)
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+```bash
+python scripts/run_experiments.py --method all --scenario daily \
+    --config config/dqn_test.yaml --output_dir results/test/daily
+python scripts/plot_results.py --input_dir results/test/daily --scenario daily \
+    --dqn_name dqn_test --smooth 1
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+### Part B: train and evaluate on each scenario
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+```bash
+for s in daily volatile shifted_peak; do
+    python scripts/run_experiments.py --method all --scenario $s \
+        --config config/dqn.yaml --output_dir results/$s
+    python scripts/plot_results.py --input_dir results/$s --scenario $s
+done
+```
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+For each scenario, `run_experiments.py`:
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+1. evaluates the baselines on the evaluation seeds;
+2. for each training seed, trains a DQN, saves it, and evaluates it greedily on the same evaluation seeds.
 
-## License
-For open source projects, say how it is licensed.
+Options of `scripts/run_experiments.py`:
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+| Option | Required | Description |
+|---|---|---|
+| `--method` | yes | `baselines` (evaluate the baselines only), `dqn` (train/load and evaluate the DQN only) or `all` (both) |
+| `--scenario` | yes | `daily`, `volatile` or `shifted_peak`; one scenario per run |
+| `--output_dir` | yes | folder for CSV files, saved models and `config.yaml` (created if missing; existing files are overwritten) |
+| `--config` | with `dqn` / `all` | YAML configuration of the DQN (e.g. `config/dqn.yaml`) |
+| `--load_dir` | no | folder containing saved `.pt` models: load them instead of training (see below) |
+
+Options of `scripts/plot_results.py`:
+
+| Option | Required | Description |
+|---|---|---|
+| `--input_dir` | yes | folder written by `run_experiments.py` |
+| `--scenario` | yes | scenario of the results to plot |
+| `--dqn_name` | no | must match `experiment.name` in the config used for training (default: `dqn_mlp`) |
+| `--smooth` | no | moving-average window in days for the learning curves (default: 5; `1` = no smoothing) |
+
+We use smooth to have more readable graphs. For true debugging, put it to 1.
+Use one `--output_dir` per experiment: `config.yaml` is overwritten at each run.
+
+### Re-evaluate saved models without retraining
+
+Example with daily :
+
+```bash
+python scripts/run_experiments.py --method dqn --scenario daily --config results/daily/config.yaml \
+    --output_dir results/daily_reeval --load_dir results/daily
+```
+
+Use the same configuration as for training, so that the network architecture matches the saved weights.
+
+## Outputs
+
+Written in `--output_dir`:
+
+| File | Content |
+|---|---|
+| `eval_baselines_<scenario>.csv` | baselines, one row per evaluation episode |
+| `eval_<policy>_<scenario>.csv` | one baseline only |
+| `train_<name>_<scenario>.csv` | DQN training, one row per (training seed, day) |
+| `eval_<name>_<scenario>.csv` | DQN greedy evaluation, one row per (training seed, evaluation seed) |
+| `<name>_seed<s>_<scenario>.pt` | saved DQN (weights, target network, optimizer, replay buffer, RNG states) |
+| `config.yaml` | copy of the configuration used |
+| `learning_curves_<name>_<scenario>.png` | training curves: mean ± std over training seeds, moving average |
+| `table_<name>_<scenario>.tex` | LaTeX comparison table (fragment, to `\input` in the report) |
+
+Metrics: cumulative reward, cumulative server cost, drop rate (dropped / arrived requests)
+and number of valid scaling operations (`switches`).
+
+In the LaTeX table, baselines are reported as mean (std) over the 10 evaluation episodes;
+the DQN as the mean over all training seeds × evaluation episodes, with the std between training runs.
+
+### Preview a LaTeX table alone
+
+Example with daily :
+
+```bash
+cd results/daily
+pdflatex -interaction=nonstopmode -jobname=preview '\documentclass{article}\usepackage{booktabs}\usepackage{float}\begin{document}\input{table_dqn_mlp_daily.tex}\end{document}'
+```
+
+## Report
+
+```bash
+cd report
+latexmk -pdf main.tex
+```

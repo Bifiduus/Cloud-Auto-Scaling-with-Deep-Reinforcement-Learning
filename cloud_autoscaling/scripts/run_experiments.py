@@ -1,27 +1,22 @@
 """Evaluate provided non-learning policies with matched workload seeds."""
 from __future__ import annotations
-from utils.seeding import TRAINING_SEEDS, EVALUATION_SEEDS
-from utils.config import load_config, save_config
-from agents.networks import MLPQNetwork
-from agents.dqn import DQNPolicy
-from agents.baselines import (
-    PersonalPolicy,
-    FixedCapacityPolicy,
-    ThresholdPolicy,
-    RandomPolicy,
-)
-from eval import evaluate_policy
-from train import train_policy
-from environment.env import CloudAutoScalingEnv, CloudConfig
 
 import argparse
 import csv
 import sys
 from pathlib import Path
 
-# Allow running via `python scripts/run_experiments.py` from the
-# repository root.
+# Allow running via `python scripts/run_experiments.py` from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from environment.env import CloudAutoScalingEnv, CloudConfig
+from train import train_policy
+from eval import evaluate_policy
+from agents.baselines import PersonalPolicy, FixedCapacityPolicy, ThresholdPolicy, RandomPolicy
+from agents.dqn import DQNPolicy
+from agents.networks import MLPQNetwork
+from utils.config import load_config, save_config
+from utils.seeding import TRAINING_SEEDS, EVALUATION_SEEDS
 
 
 def save_csv(rows: list[dict], output_file: Path):
