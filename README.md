@@ -42,7 +42,7 @@ python -m pytest -q                  # simulator tests
 | `utils/seeding.py` | training and evaluation seeds |
 | `utils/config.py` | YAML configuration loading/saving |
 | `config/dqn.yaml` | main DQN configuration |
-| `config/dqn_test.yaml` | same configuration with 3 training days, for quick tests |
+| `config/dqn_test.yaml` | same configuration with 2 training days, for quick tests |
 | `scripts/run_experiments.py` | runs baselines and/or DQN (train, save, evaluate) for one scenario |
 | `scripts/plot_results.py` | learning curves and LaTeX comparison table from the CSV outputs |
 | `tests/test_cloud_env.py` | simulator invariants |

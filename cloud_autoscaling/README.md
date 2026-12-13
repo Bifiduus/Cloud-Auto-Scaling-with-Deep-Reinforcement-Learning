@@ -56,11 +56,3 @@ env.close()
 ## What is not supplied
 
 No working DQN, no replay buffer, no training script, no pretrained weights, no privileged future demand forecasts. Those are project tasks.
-
-## Useful commands
-
-```bash
-python scripts/evaluate.py --scenario daily --episodes 10 --output baseline_daily.csv
-python scripts/evaluate.py --scenario volatile --episodes 10 --output baseline_volatile.csv
-python scripts/evaluate.py --scenario shifted_peak --episodes 10 --output baseline_shifted_peak.csv
-```

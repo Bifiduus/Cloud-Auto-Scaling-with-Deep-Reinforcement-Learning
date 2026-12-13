@@ -1,4 +1,4 @@
-"""Evaluate provided non-learning policies with matched workload seeds."""
+"""Run baselines and/or DQN (train, save, evaluate) on one scenario with matched seeds"""
 from __future__ import annotations
 
 import argparse
