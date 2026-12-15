@@ -111,7 +111,7 @@ where the individual components are as follows:
         $n_t$ & Normalized number of active servers. \\
         $q_t$ & Normalized queue length. \\
         $d_t$ & Normalized current demand. \\
-        $R_{t}$ & Stochastic residual of current arrivals. \\
+        $d_{t-1}$ & Normalized previous demand. \\
         $\sin(\theta_t), \cos(\theta_t)$ & Periodic encoding of the time of day. \\
         $p_{k,t}$ & Normalized number of pending servers with $k$ steps remaining. \\
         \hline
@@ -127,9 +127,9 @@ While the lowercase variables denote the normalised values, we introduce the fol
 \end{align*}
 where $N_{\max}$ denotes the maximum number of servers available to our application, $Q_{\max}$ the maximum queue capacity, and $D_{\max}$ the maximum number of requests that can be processed by all available servers during one time step. 
 The latter is therefore given by the maximum number of servers $N_{\max}$ and the processing capacity of one server per time step $C_{server}$, resulting in $D_{\max} = N_{\max} \cdot C_{\server}$.
+$K \in\mathbb{N}$ is the number of time steps required to start up a new server.
 All of these constants are hyperparameters to our problem and are configured beforehand.
 
-\noindent
 The action space is given by $\mathcal{A} = \{0,1,2\}$ with the following semantics
 \begin{table}[H]
     \centering
@@ -210,13 +210,14 @@ This cyclic encoding allows us to compute the next phase directly from the curre
         0\text{,} \quad \text{otherwise}
     \end{cases}
 \end{equation*}
-To recover the phase $\theta_t$ from the sinus and cosinus encodings, $\atanTwo$ gives us the unique solution as follows
+To recover the phase $\theta_t$ from the sinus and cosinus encodings, $\atanTwo$ gives us the solution as follows
 \begin{equation*}
     \theta_t = \atanTwo\left(\sin(\theta_t), \cos(\theta_t)\right)
 \end{equation*}
+However, this solution is only unique if we assume that $t$ never exceeds $T$, i.e. that we stop our simulation when reaching our fixed horizon.
 For the next state, we simply use the sinus and cosinus encodings of the advanced the phase.
 
-Lastly, we describe the mechanism to generate the new demand $d_{t+1}$ based on a workload model. %, while evidently, the current demand from the current state becomes the previous demand for the next state.
+Lastly, we describe the mechanism to generate the new demand $d_{t+1}$ based on a workload model, while evidently, the current demand from the current state becomes the previous demand for the next state.
 This model has a deterministic as well as a stochastic component and is additionally configured by the pre-selected scenario.
 Firstly, there is the deterministic computation of the expected arrivals for a given time step $t$, because our model accounts for the varying demands across differnt times of the day.
 While the phase $\theta_t$ determined the position within the episode, the actual time of day (in hours) in the environment is represented by
@@ -261,6 +262,23 @@ where the noise parameter depends on the scenario:
         17\text{,} \quad \text{otherwise}
     \end{cases}
 \end{equation*}
+We can obtain the previous residual from the previous demand by computing the previous:
+\begin{equation*}
+    \begin{split}
+        R_t &\approx D_t - \lambda_{t} \\
+            &= d_t \cdot D_{\max} - \lambda_{t} \\
+    \end{split}
+\end{equation*}
+For this, we have to deduce the prepvious time of day $h_t$ from the given time encodings. 
+We already showed how to extract $\theta_t$ from the periodic encodings.
+To get from $\theta_t$ to a unique $t$, we have to assume that in our simulation, $t$ never exceeds $T_\textday$, i.e. that we always terminate before wrapping around at midnight.
+If this is given, we can compute
+\begin{equation*}
+    t = T \frac{\theta_t}{2\pi}
+\end{equation*}
+and thereby calculate $h_t$ and $\lambda_t$, which in return yields us $R_t$ and $R_{t+1}$.
+
+All in all, we can therefore determine $D_{t+1}$ up to deviations due to the rounding and max operations.
 In the end, we get the new normalized demand by
 \begin{equation*}
     d_{t+1} = D_{t+1} / D_{\max}
