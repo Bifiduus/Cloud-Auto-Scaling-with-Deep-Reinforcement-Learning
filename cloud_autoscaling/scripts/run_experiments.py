@@ -5,11 +5,12 @@ import argparse
 import csv
 import sys
 from pathlib import Path
+from gymnasium import spaces
 
 # Allow running via `python scripts/run_experiments.py` from the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from environment.env import CloudAutoScalingEnv, CloudConfig
+from environment.env import CloudAutoScalingEnv, CloudConfig, ReducedObservationWrapper
 from train import train_policy
 from eval import evaluate_policy
 from agents.baselines import PersonalPolicy, FixedCapacityPolicy, ThresholdPolicy, RandomPolicy
@@ -49,23 +50,33 @@ def run_dqn(env, scenario: str, config: dict, output_dir: Path,
             load_dir: Path | None = None):
     name = config["experiment"]["name"]
 
-    match config["network"]["type"]:
-        case "mlp":
-            def q_network_factory(): return MLPQNetwork(
-                observation_dim=config["network"]["observation_dim"],
-                action_dim=config["network"]["action_dim"],
-                hidden_dims=config["network"]["hidden_dims"],
-            )
+    if config["observation"] == "full":
+        pass
+    elif config["observation"] == "reduced":
+        env = ReducedObservationWrapper(env)
+    else:
+        raise ValueError(f"Unsupported observation mode: {config['observation']}")
 
-        case _:
-            raise ValueError(
-                f"Unsupported network type: {config['network']['type']}")
+    assert isinstance(env.action_space, spaces.Discrete)
+    action_dim = env.action_space.n
+        
+    assert isinstance(env.observation_space, spaces.Box) and env.observation_space.shape is not None
+    observation_dim = env.observation_space.shape[0]
+
+    if config["network"]["type"] == "mlp":
+        def q_network_factory(): return MLPQNetwork(
+            observation_dim=observation_dim,
+            action_dim=action_dim,
+            hidden_dims=config["network"]["hidden_dims"],
+        )
+    else:
+        raise ValueError(f"Unsupported network type: {config['network']['type']}")
 
     train_rows = []
     eval_rows = []
     for seed in TRAINING_SEEDS:
         policy = DQNPolicy(
-            action_dim=config["network"]["action_dim"],
+            action_dim=action_dim,
             q_network_factory=q_network_factory,
             learning_rate=config["dqn"]["learning_rate"],
             gamma=config["dqn"]["gamma"],
@@ -77,8 +88,8 @@ def run_dqn(env, scenario: str, config: dict, output_dir: Path,
 
         model_file = f"{name}_seed{seed}_{scenario}.pt"
         if load_dir is not None:
+            print(f"Loading the model from {model_file}")
             policy.load(load_dir / model_file)
-
         else:
             train_results = [
                 {

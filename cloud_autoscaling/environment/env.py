@@ -184,3 +184,32 @@ class CloudAutoScalingEnv(gym.Env):
 
     def close(self):
         pass
+
+
+class ReducedObservationWrapper(gym.ObservationWrapper):
+
+    def __init__(self, env):
+        super().__init__(env)
+
+        # Keep:
+        # 0: active servers
+        # 1: queue length
+        # 2: current demand
+        # 6+: pending-server countdowns
+
+        assert env.observation_space.shape is not None
+        self.keep_indices = [0, 1, 2, *range(6, env.observation_space.shape[0])]
+
+        assert isinstance(env.observation_space, spaces.Box)
+        self.observation_space = spaces.Box(
+            low=env.observation_space.low[self.keep_indices],
+            high=env.observation_space.high[self.keep_indices],
+            dtype=env.observation_space.dtype,
+        )
+
+    def observation(self, observation):
+        return observation[self.keep_indices]
+
+    @property
+    def cfg(self):
+        return self.unwrapped.cfg

@@ -1,6 +1,6 @@
 # Cloud Auto-Scaling with Deep Reinforcement Learning
 
-M2 Artificial Intelligence mini-project (2026–2027) — Jonas Keller, Loïc Thin.
+M2 Artificial Intelligence final project (2026–2027) — Jonas Keller, Loïc Thin.
 
 A DQN controller decides, every 5 simulated minutes, whether to add, remove or keep cloud servers,
 and is compared with non-learning baselines on synthetic workloads.
@@ -76,6 +76,16 @@ for s in daily volatile shifted_peak; do
     python scripts/run_experiments.py --method all --scenario $s \
         --config config/dqn.yaml --output_dir results/$s
     python scripts/plot_results.py --input_dir results/$s --scenario $s
+done
+```
+
+### Part C: train and evaluate on each scenario with reduced observation
+
+```bash
+for s in daily volatile shifted_peak; do
+    python scripts/run_experiments.py --method all --scenario $s \
+        --config config/dqn_reduced.yaml --output_dir "results/${s}_reduced"
+    python scripts/plot_results.py --input_dir "results/${s}_reduced" --scenario $s --dqn_name dqn_mlp_reduced
 done
 ```
 

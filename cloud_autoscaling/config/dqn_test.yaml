@@ -1,10 +1,10 @@
 experiment:
   name: dqn_test
 
+observation: full
+
 network:
   type: mlp
-  observation_dim: 8
-  action_dim: 3
   hidden_dims: [128, 128]
 
 dqn:

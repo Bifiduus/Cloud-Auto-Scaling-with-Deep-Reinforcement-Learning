@@ -2,7 +2,7 @@ import tqdm
 import copy
 
 from agents.base import LearningPolicy
-from environment.env import CloudAutoScalingEnv
+from environment.env import CloudAutoScalingEnv, ReducedObservationWrapper
 from eval import evaluate_policy
 from utils.seeding import VALIDATION_SEEDS
 
@@ -24,6 +24,8 @@ def train_policy(
 
     eval_every = config["training"]["eval_every"]
     val_env = CloudAutoScalingEnv(env.cfg) if eval_every else None
+    if val_env is not None and config["observation"] == "reduced":
+        val_env = ReducedObservationWrapper(val_env)
     val_seeds = VALIDATION_SEEDS[env.cfg.scenario]
 
     for day in tqdm.tqdm(
