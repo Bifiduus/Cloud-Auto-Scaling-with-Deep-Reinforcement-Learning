@@ -5,3 +5,11 @@ EVALUATION_SEEDS = {
 }
 
 TRAINING_SEEDS = [42, 123, 456]
+
+# Seeds for the greedy evaluation during training (learning curve only).
+# Disjoint from training and final evaluation seeds.
+VALIDATION_SEEDS = {
+    "daily": list(range(500, 505)),
+    "volatile": list(range(600, 605)),
+    "shifted_peak": list(range(700, 705)),
+}

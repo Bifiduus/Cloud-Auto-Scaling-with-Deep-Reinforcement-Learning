@@ -22,5 +22,6 @@ exploration:
 
 training:
   num_days: 100  # epsiodes
+  eval_every: 5  # greedy validation every 5 days (0 = disabled)
 
 device: cpu
