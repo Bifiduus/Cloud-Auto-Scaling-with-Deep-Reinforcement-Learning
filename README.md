@@ -52,7 +52,9 @@ python -m pytest -q                  # simulator tests
 Defined in `cloud_autoscaling/utils/seeding.py`:
 
 - **Training seeds** (independent DQN runs): 42, 123, 456.
+- **Validation seeds** (greedy evaluation during training): 500–504 (`daily`), 600–604 (`volatile`), 700–704 (`shifted_peak`).
 - **Evaluation seeds** (shared by all controllers): 1000–1009 (`daily`), 2000–2009 (`volatile`), 3000–3009 (`shifted_peak`).
+
 
 Training and evaluation seeds are disjoint. Every controller is evaluated on exactly the same workloads.
 
@@ -127,7 +129,8 @@ Written in `--output_dir`:
 | `eval_<name>_<scenario>.csv` | DQN greedy evaluation, one row per (training seed, evaluation seed) |
 | `<name>_seed<s>_<scenario>.pt` | saved DQN (weights, target network, optimizer, replay buffer, RNG states) |
 | `config.yaml` | copy of the configuration used |
-| `learning_curves_<name>_<scenario>.png` | training curves: mean ± std over training seeds, moving average |
+| `training_curves_<name>_<scenario>.png` | ε-greedy training: mean ± std over training seeds, moving average |
+| `validation_curves_<name>_<scenario>.png` | greedy validation (ε = 0) on the validation seeds: mean ± std over training seeds, not smoothed |
 | `table_<name>_<scenario>.tex` | LaTeX comparison table (fragment, to `\input` in the report) |
 
 Metrics: cumulative reward, cumulative server cost, drop rate (dropped / arrived requests)

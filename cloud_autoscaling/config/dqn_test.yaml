@@ -21,6 +21,7 @@ exploration:
   # epsilon_reset: ...  # maybe reset to a higher value at the start of a day?
 
 training:
-  num_days: 2  # epsiodes
+  num_days: 5  # epsiodes
+  eval_every: 1
 
 device: cpu

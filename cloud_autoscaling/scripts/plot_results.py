@@ -14,8 +14,36 @@ HIGHER_IS_BETTER = {"reward": True, "cost": False, "drop_rate": False, "switches
 FMT = {"reward": ".2f", "cost": ".2f", "drop_rate": ".5f", "switches": ".2f"}
 
 
-def plot_learning_curves(train: pd.DataFrame, baselines: pd.DataFrame, out: Path,
+def draw_mean_std(ax, per_seed: pd.DataFrame, **style) -> None:
+    """Mean over training seeds (one column per seed) with a ± std band."""
+    mean, std = per_seed.mean(axis=1), per_seed.std(axis=1)
+    line, = ax.plot(mean.index, mean, **style)
+    ax.fill_between(mean.index, mean - std, mean + std, alpha=0.25, color=line.get_color())
+
+
+def draw_baselines(ax, baselines: pd.DataFrame, col: str) -> None:
+    """Baselines do not learn: horizontal reference lines (evaluation seeds)."""
+    for i, policy in enumerate(BASELINES):
+        rows = baselines[baselines["policy"] == policy]
+        if not rows.empty:
+            ax.axhline(rows[col].mean(), ls="--", lw=1, label=policy, color=f"C{i + 1}")
+
+
+def save_figure(fig, axes, title: str, out: Path) -> None:
+    for ax in axes.flat:
+        ax.set_xlabel("day (episode)")
+        ax.grid(alpha=0.3)
+    axes.flat[0].legend(fontsize=8)
+    fig.suptitle(title)
+    fig.tight_layout()
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
+    print(f"Saved {out}")
+
+
+def plot_training_curves(train: pd.DataFrame, baselines: pd.DataFrame, out: Path,
                          scenario: str, smooth: int) -> None:
+    """Epsilon-greedy behaviour during training."""
     columns = ["reward", "mean_loss", "cost", "drop_rate", "switches", "epsilon"]
     fig, axes = plt.subplots(2, 3, figsize=(15, 8), sharex=True)
     for ax, col in zip(axes.flat, columns):
@@ -23,25 +51,27 @@ def plot_learning_curves(train: pd.DataFrame, baselines: pd.DataFrame, out: Path
         per_seed = train.pivot(index="day", columns="train_seed", values=col)
         if col != "epsilon":  # deterministic schedule: no smoothing
             per_seed = per_seed.rolling(smooth, min_periods=1).mean()
-        mean, std = per_seed.mean(axis=1), per_seed.std(axis=1)
-        ax.plot(mean.index, mean, label=f"DQN (n={per_seed.shape[1]} seeds)")
-        ax.fill_between(mean.index, mean - std, mean + std, alpha=0.25)
-
-        if col in METRICS:  # baselines do not learn: horizontal reference lines
-            for policy in BASELINES:
-                rows = baselines[baselines["policy"] == policy]
-                if not rows.empty:
-                    ax.axhline(rows[col].mean(), ls="--", lw=1, label=policy,
-                               color=f"C{BASELINES.index(policy) + 1}")
+        draw_mean_std(ax, per_seed, label=f"DQN (n={per_seed.shape[1]} seeds)")
+        if col in METRICS:
+            draw_baselines(ax, baselines, col)
         ax.set_title(col)
-        ax.set_xlabel("day (episode)")
-        ax.grid(alpha=0.3)
-    axes.flat[0].legend(fontsize=8)
-    fig.suptitle(f"Training curves - {scenario} (mean ± std over training seeds, "
-                 f"moving average {smooth} days)")
-    fig.tight_layout()
-    fig.savefig(out, dpi=150)
-    plt.close(fig)
+    save_figure(fig, axes, f"Training, ε-greedy - {scenario} (mean ± std over training seeds, "
+                f"moving average {smooth} days)", out)
+
+
+def plot_validation_curves(train: pd.DataFrame, baselines: pd.DataFrame, out: Path,
+                           scenario: str) -> None:
+    """Greedy policy (epsilon = 0) on the fixed validation seeds, not smoothed."""
+    val = train.dropna(subset=["val_reward"])
+    fig, axes = plt.subplots(2, 2, figsize=(11, 8), sharex=True)
+    for ax, col in zip(axes.flat, METRICS):
+        per_seed = val.pivot(index="day", columns="train_seed", values=f"val_{col}")
+        draw_mean_std(ax, per_seed, marker="o", ms=3,
+                      label=f"DQN (n={per_seed.shape[1]} seeds)")
+        draw_baselines(ax, baselines, col)
+        ax.set_title(col)
+    save_figure(fig, axes, f"Validation, greedy - {scenario} "
+                "(mean ± std over training seeds)", out)
 
 
 def latex_table(baselines: pd.DataFrame, dqn: pd.DataFrame, scenario: str, dqn_name: str) -> str:
@@ -91,9 +121,10 @@ def main() -> None:
     train_file = d / f"train_{n}_{s}.csv"
 
     if train_file.is_file():
-        out = d / f"learning_curves_{n}_{s}.png"
-        plot_learning_curves(pd.read_csv(train_file), baselines, out, s, args.smooth)
-        print(f"Saved {out}")
+        train = pd.read_csv(train_file)
+        plot_training_curves(train, baselines, d / f"training_curves_{n}_{s}.png", s, args.smooth)
+        if "val_reward" in train.columns and train["val_reward"].notna().any():
+            plot_validation_curves(train, baselines, d / f"validation_curves_{n}_{s}.png", s)
 
     table = latex_table(baselines, dqn_eval, s, n)
     (d / f"table_{n}_{s}.tex").write_text(table + "\n", encoding="utf-8")
