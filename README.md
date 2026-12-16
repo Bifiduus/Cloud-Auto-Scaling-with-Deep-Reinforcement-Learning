@@ -42,6 +42,7 @@ python -m pytest -q                  # simulator tests
 | `utils/seeding.py` | training and evaluation seeds |
 | `utils/config.py` | YAML configuration loading/saving |
 | `config/dqn.yaml` | main DQN configuration |
+| `config/dqn_reduced.yaml` | DQN configuration with the reduced observation (Part C) |
 | `config/dqn_test.yaml` | same configuration with 2 training days, for quick tests |
 | `scripts/run_experiments.py` | runs baselines and/or DQN (train, save, evaluate) for one scenario |
 | `scripts/plot_results.py` | learning curves and LaTeX comparison table from the CSV outputs |
@@ -81,13 +82,38 @@ done
 
 ### Part C: train and evaluate on each scenario with reduced observation
 
+Compares the full and reduced observations, and tests generalization to unseen workloads.
+The full-observation models are those trained on `daily` in Part B (`results/daily`).
+
+Train the reduced-observation models on `daily`:
+
 ```bash
-for s in daily volatile shifted_peak; do
+python scripts/run_experiments.py --method all --scenario daily \
+    --config config/dqn_reduced.yaml --output_dir results/reduced/daily
+python scripts/plot_results.py --input_dir results/reduced/daily --scenario daily \
+    --dqn_name dqn_mlp_reduced
+```
+
+Evaluate the `daily` models on the two other scenarios, without retraining:
+
+```bash
+for s in volatile shifted_peak; do
+    # full observation
     python scripts/run_experiments.py --method all --scenario $s \
-        --config config/dqn_reduced.yaml --output_dir "results/${s}_reduced"
-    python scripts/plot_results.py --input_dir "results/${s}_reduced" --scenario $s --dqn_name dqn_mlp_reduced
+        --config config/dqn.yaml --load_dir results/daily --train_scenario daily \
+        --output_dir results/daily_to_$s
+    python scripts/plot_results.py --input_dir results/daily_to_$s --scenario $s
+
+    # reduced observation
+    python scripts/run_experiments.py --method all --scenario $s \
+        --config config/dqn_reduced.yaml --load_dir results/reduced/daily --train_scenario daily \
+        --output_dir results/reduced/daily_to_$s
+    python scripts/plot_results.py --input_dir results/reduced/daily_to_$s --scenario $s \
+        --dqn_name dqn_mlp_reduced
 done
 ```
+
+Here `plot_results.py` only writes the LaTeX table: there are no learning curves without training.
 
 For each scenario, `run_experiments.py`:
 
@@ -103,6 +129,7 @@ Options of `scripts/run_experiments.py`:
 | `--output_dir` | yes | folder for CSV files, saved models and `config.yaml` (created if missing; existing files are overwritten) |
 | `--config` | with `dqn` / `all` | YAML configuration of the DQN (e.g. `config/dqn.yaml`) |
 | `--load_dir` | no | folder containing saved `.pt` models: load them instead of training (see below) |
+| `--train_scenario` | no | scenario the loaded models were trained on (default: same as `--scenario`); only used with `--load_dir` |
 
 Options of `scripts/plot_results.py`:
 

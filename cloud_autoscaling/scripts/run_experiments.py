@@ -47,7 +47,7 @@ def run_baselines(env, scenario: str, output_dir: Path):
 
 
 def run_dqn(env, scenario: str, config: dict, output_dir: Path,
-            load_dir: Path | None = None):
+            load_dir: Path | None = None, train_scenario: str | None = None):
     name = config["experiment"]["name"]
 
     if config["observation"] == "full":
@@ -59,7 +59,7 @@ def run_dqn(env, scenario: str, config: dict, output_dir: Path,
 
     assert isinstance(env.action_space, spaces.Discrete)
     action_dim = env.action_space.n
-        
+
     assert isinstance(env.observation_space, spaces.Box) and env.observation_space.shape is not None
     observation_dim = env.observation_space.shape[0]
 
@@ -88,6 +88,7 @@ def run_dqn(env, scenario: str, config: dict, output_dir: Path,
 
         model_file = f"{name}_seed{seed}_{scenario}.pt"
         if load_dir is not None:
+            model_file = f"{name}_seed{seed}_{train_scenario or scenario}.pt"
             print(f"Loading the model from {model_file}")
             policy.load(load_dir / model_file)
         else:
@@ -150,6 +151,12 @@ def main():
         type=Path,
         default=None,
     )
+    parser.add_argument(
+        "--train_scenario",
+        choices=["daily", "volatile", "shifted_peak"],
+        default=None,
+        help="scenario the loaded models were trained on (default: --scenario)",
+    )
     args = parser.parse_args()
 
     method = args.method
@@ -172,7 +179,7 @@ def main():
                 parser.error("--config is required for methods 'dqn' or 'all'")
 
             config = load_config(args.config)
-            run_dqn(env, scenario, config, output_dir, args.load_dir)
+            run_dqn(env, scenario, config, output_dir, args.load_dir, args.train_scenario)
             save_config(config, output_dir / "config.yaml")
 
     finally:
