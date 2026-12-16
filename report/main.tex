@@ -18,7 +18,7 @@
 \geometry{margin=2.5cm}
 
 \usepackage{graphicx}
-\graphicspath{{./images/}}
+\graphicspath{{./figures/}}
 
 \usepackage{caption}
 
@@ -349,165 +349,100 @@ smoother, hysteresis and pending-server awareness, without using learning.
 % ==================================================
 
 A higher reward alone does not necessarily indicate a better autoscaling
-policy. The reward is an aggregate objective, whereas cost, drop rate and
-the number of configuration switches describe distinct operational aspects
-of the system. We therefore report the reward together with these raw
-metrics. All values below are means and standard deviations over 10 episodes.
+policy, since it aggregates several objectives. We therefore also report
+the raw operational metrics: server cost, drop rate and number of
+configuration switches.
 
 \begin{table}[H]
     \centering
     \small
-    \begin{tabular}{lrrrr}
+    \begin{tabular}{llrrrr}
         \toprule
-        \textbf{Policy} &
-        \textbf{Reward} &
-        \textbf{Cost} &
-        \textbf{Drop rate} &
-        \textbf{Switches} \\
+        \textbf{Profile} & \textbf{Policy} & \textbf{Reward} &
+        \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
         \midrule
-        fixed5 &
-        $-109.49 \ (4.49)$ &
-        $86.26 \ (0.00)$ &
-        $0.01276 \ (0.00279)$ &
-        $2.00 \ (0.00)$ \\
-        threshold &
-        $-67.72 \ (2.20)$ &
-        $67.68 \ (2.22)$ &
-        $0.00000 \ (0.00000)$ &
-        $29.70 \ (5.00)$ \\
-        personal &
-        $\mathbf{-63.81} \ (2.27)$ &
-        $\mathbf{63.32} \ (2.47)$ &
-        $0.00000 \ (0.00000)$ &
-        $\mathbf{17.40} \ (2.06)$ \\
+        daily & fixed5 &
+        $-109.49 \ (4.49)$ & $86.26 \ (0.00)$ & $0.01276 \ (0.00279)$ & $2.00 \ (0.00)$ \\
+        & threshold &
+        $-67.72 \ (2.20)$ & $67.68 \ (2.22)$ & $0.00000 \ (0.00000)$ & $29.70 \ (5.00)$ \\
+        & personal &
+        $\mathbf{-63.81} \ (2.27)$ & $\mathbf{63.32} \ (2.47)$ & $0.00000 \ (0.00000)$ & $17.40 \ (2.06)$ \\
+        \midrule
+        volatile & fixed5 &
+        $-111.06 \ (8.40)$ & $86.26 \ (0.00)$ & $0.01356 \ (0.00554)$ & $2.00 \ (0.00)$ \\
+        & threshold &
+        $-73.19 \ (2.86)$ & $71.97 \ (3.00)$ & $0.00000 \ (0.00000)$ & $83.30 \ (7.03)$ \\
+        & personal &
+        $\mathbf{-68.45} \ (3.60)$ & $\mathbf{66.19} \ (3.15)$ & $0.00012 \ (0.00036)$ & $44.80 \ (4.94)$ \\
+        \midrule
+        shifted\_peak & fixed5 &
+        $-110.60 \ (7.32)$ & $86.26 \ (0.00)$ & $0.01333 \ (0.00441)$ & $2.00 \ (0.00)$ \\
+        & threshold &
+        $-69.48 \ (3.59)$ & $69.45 \ (3.59)$ & $0.00000 \ (0.00000)$ & $28.60 \ (6.64)$ \\
+        & personal &
+        $\mathbf{-64.28} \ (2.17)$ & $\mathbf{63.61} \ (1.94)$ & $0.00000 \ (0.00000)$ & $20.10 \ (2.66)$ \\
         \bottomrule
     \end{tabular}
-    \caption{Evaluation results on the daily workload profile.}
-    \label{tab:daily_baselines}
+    \caption{Evaluation of the non-learning policies: mean (standard
+    deviation) over 10 episodes per workload profile. Best reward and cost
+    in bold.}
+    \label{tab:baselines}
 \end{table}
 
-\begin{table}[H]
-    \centering
-    \small
-    \begin{tabular}{lrrrr}
-        \toprule
-        \textbf{Policy} &
-        \textbf{Reward} &
-        \textbf{Cost} &
-        \textbf{Drop rate} &
-        \textbf{Switches} \\
-        \midrule
-        fixed5 &
-        $-107.52 \ (10.60)$ &
-        $86.26 \ (0.00)$ &
-        $0.01170 \ (0.00660)$ &
-        $2.00 \ (0.00)$ \\
-        threshold &
-        $-71.20 \ (3.13)$ &
-        $70.23 \ (2.83)$ &
-        $0.00000 \ (0.00000)$ &
-        $82.70 \ (11.93)$ \\
-        personal &
-        $\mathbf{-67.71} \ (3.95)$ &
-        $\mathbf{64.50} \ (2.70)$ &
-        $0.00029 \ (0.00044)$ &
-        $\mathbf{47.30} \ (9.60)$ \\
-        \bottomrule
-    \end{tabular}
-    \caption{Evaluation results on the volatile workload profile.}
-    \label{tab:volatile_baselines}
-\end{table}
-
-\begin{table}[H]
-    \centering
-    \small
-    \begin{tabular}{lrrrr}
-        \toprule
-        \textbf{Policy} &
-        \textbf{Reward} &
-        \textbf{Cost} &
-        \textbf{Drop rate} &
-        \textbf{Switches} \\
-        \midrule
-        fixed5 &
-        $-111.53 \ (4.43)$ &
-        $86.26 \ (0.00)$ &
-        $0.01404 \ (0.00290)$ &
-        $2.00 \ (0.00)$ \\
-        threshold &
-        $-67.98 \ (1.64)$ &
-        $67.95 \ (1.63)$ &
-        $0.00000 \ (0.00000)$ &
-        $31.10 \ (4.59)$ \\
-        personal &
-        $\mathbf{-64.32} \ (2.09)$ &
-        $\mathbf{63.56} \ (2.21)$ &
-        $0.00000 \ (0.00000)$ &
-        $\mathbf{19.90} \ (1.92)$ \\
-        \bottomrule
-    \end{tabular}
-    \caption{Evaluation results on the shifted-peak workload profile.}
-    \label{tab:shifted_peak_baselines}
-\end{table}
-
-The results show that \texttt{fixed5} performs substantially worse in terms
-of reward and cost than the adaptive policies. Its fixed capacity cannot
-adjust to the workload, and it also exhibits non-zero request drop rates
-on all three profiles. Although it performs only two configuration switches
-per episode, this low number should not be interpreted as better control:
-it is a consequence of keeping a fixed capacity rather than adapting to
-demand.
+As shown in Table~\ref{tab:baselines}, \texttt{fixed5} has by far the worst
+reward and cost, and it drops more than $1\%$ of the requests on every
+profile. Its two switches per episode are not a sign of better control:
+they only reflect a capacity that never adapts to demand.
 
 The \texttt{personal} controller obtains a better mean reward than
-\texttt{threshold} on all three workload profiles. Since rewards are
-negative, a value closer to zero is better. The improvement is accompanied
-by a lower mean cost: approximately $6.4\%$ on \texttt{daily},
-$8.2\%$ on \texttt{volatile} and $6.5\%$ on \texttt{shifted\_peak},
-relative to \texttt{threshold}. Thus, the higher reward is not obtained
-by spending more resources.
+\texttt{threshold} on the three profiles. This gain does not come from
+spending more resources: the mean cost is also lower, by about $6\%$ on
+\texttt{daily} and $8\%$ on \texttt{volatile} and \texttt{shifted\_peak}.
+The number of switches decreases as well (e.g.\ from $83.3$ to $44.8$ on
+\texttt{volatile}), which is the intended effect of the moving average and
+the hysteresis.
 
-The number of configuration switches is also lower for
-\texttt{personal} in every profile: it decreases from $29.7$ to $17.4$
-on \texttt{daily}, from $82.7$ to $47.3$ on \texttt{volatile}, and from
-$31.1$ to $19.9$ on \texttt{shifted\_peak}. This is consistent with the
-intended effect of the moving average and hysteresis, which reduce
-unnecessary reactions to short-term variations in demand.
-
-Regarding service quality, both adaptive policies have a zero mean drop
-rate on the \texttt{daily} and \texttt{shifted\_peak} profiles. On the
-\texttt{volatile} profile, \texttt{personal} has a small non-zero mean
-drop rate of $0.00029$ (approximately $0.029\%$), while
-\texttt{threshold} has no observed drops. This is a slight degradation
-that should not be hidden by the reward improvement. Its practical
-acceptability depends on the service-level constraint imposed on request
-losses; the evaluation results alone do not define such an acceptable
-threshold. The reported standard deviation of the drop rate for
-\texttt{personal} on this profile is $0.00044$, which also indicates
-variability between episodes.
-
-Overall, the custom \texttt{personal} baseline provides the best balance
-among the tested non-learning policies: it consistently improves reward
-and reduces cost and configuration switches compared with the supplied
-reactive-threshold policy. The only observed operational disadvantage is
-the very small drop rate on the volatile workload. This result should
-therefore be considered alongside the application's acceptable request-loss
-limit, rather than relying on reward alone.
+The only drawback concerns service quality. On \texttt{volatile},
+\texttt{personal} drops $0.012\%$ of the requests on average, whereas
+\texttt{threshold} drops none. These losses come from a single episode out
+of ten. Overall, \texttt{personal} is the best non-learning policy we
+tested, and it fulfills its role as the stronger baseline.
 
 % ==================================================
 \section{Deep Q-Learning}
 % ==================================================
 
-% --------------------------------------------------
 \subsection{Implementation of the DQN}
 % --------------------------------------------------
-We implemented the DQN agent in the \texttt{agents} folder as
-\texttt{dqn\_agent.py}, with its Q-network in \texttt{networks.py} and
-its replay buffer in \texttt{replay\_buffers.py}.
+The agent is implemented in PyTorch in \texttt{agents/dqn.py}. The Q-network
+(\texttt{networks.py}) is a multilayer perceptron with two hidden layers of
+128 units and ReLU activations. It takes the 8-dimensional observation as
+input and outputs one Q-value for each of the three actions. Two components
+stabilize the learning:
+\begin{itemize}
+    \item \textbf{Experience replay} (\texttt{replay\_buffers.py}): transitions
+    are stored in a buffer of capacity $50\,000$ and sampled uniformly, which
+    reduces the correlation between the samples of a minibatch.
+    \item \textbf{Target network}: a separate copy of the Q-network computes
+    the TD targets, so that they do not change at every update.
+\end{itemize}
 
 % --------------------------------------------------
-\subsection{Assets of the DQN}
+\subsection{Training procedure}
 % --------------------------------------------------
-\textbf{TODO}
+Actions are selected with an $\varepsilon$-greedy policy. Starting from
+$\varepsilon = 1$, we multiply $\varepsilon$ by $0.963$ after each day, down to
+a minimum of $0.05$, which is reached around day 80 out of 100.
+
+As soon as the buffer contains 32 transitions, each environment step is
+followed by one update on a minibatch of 32 transitions. We minimize the Huber
+loss between the predicted Q-values and the TD targets, with RMSprop, a
+learning rate of $2.5 \cdot 10^{-4}$ and $\gamma = 0.99$. The target network is
+synchronized with the Q-network every 50 updates.
+
+After training, we save the two networks, the optimizer, the replay buffer and
+the states of the random generators. A trained agent can therefore be reloaded
+and evaluated without training it again.
 
 % --------------------------------------------------
 \subsection{Termination versus truncation}
@@ -542,5 +477,128 @@ would have to be defined artificially at a given time of the day.
 For these reasons, \texttt{terminated} is kept at \texttt{False} in the
 environment, and the episode boundary is only handled through
 \texttt{truncated}.
+
+% --------------------------------------------------
+\subsection{Training metrics and greedy evaluation}
+\label{sec:training_metrics}
+% --------------------------------------------------
+For each training day, \texttt{train.py} records the cumulative reward, the
+server cost, the drop rate (dropped requests divided by arrived requests),
+the number of scaling operations and the mean loss. Only valid operations
+are counted: for instance, asking for a new server when the maximum is
+already reached has no effect on the system.
+
+These training metrics describe the $\varepsilon$-greedy behaviour, so they
+include the effect of random actions. To measure what the agent has really
+learned, we also evaluate the current policy greedily ($\varepsilon = 0$)
+every 5 days, without storing transitions or updating the network. We made
+the following choices:
+\begin{itemize}
+    \item \textbf{Separate seeds.} This validation uses five fixed workload
+    seeds per profile, different from the training seeds and from the final
+    evaluation seeds. The same workloads are used each time, so the
+    variations of the curve come from the policy and not from the demand.
+    \item \textbf{No side effect on training.} The validation runs in a
+    second environment, and the state of the agent's random generator is
+    saved before and restored after. We checked that the training is
+    identical with and without validation.
+    \item \textbf{Monitoring only.} The validation is not used to stop the
+    training or to select a model: the final evaluation always uses the
+    network obtained on the last day.
+\end{itemize}
+
+The final evaluation, in \texttt{eval.py}, is also greedy. It uses ten other
+seeds per profile, shared by the DQN and all the baselines.
+
+% --------------------------------------------------
+\subsection{Comparison with the non-learning baselines}
+\label{sec:dqn_comparison}
+% --------------------------------------------------
+\paragraph{Protocol.}
+For each profile, we train three independent DQN agents (training seeds 42,
+123 and 456) for 100 days, on that same profile. Each agent is then
+evaluated greedily on the ten evaluation seeds of the profile, which gives
+30 episodes. The baselines are evaluated on the same ten seeds, so all the
+controllers face the same workloads.
+
+\paragraph{Learning curve.}
+Figure~\ref{fig:validation_daily} shows the greedy validation on the daily
+profile. The mean reward of the DQN exceeds that of \texttt{personal} from
+day 35 and then improves only slowly, while the cost stays below that of all the
+baselines. The number of switches remains much less stable, both during
+training and between training seeds.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{validation_curves_dqn_mlp_daily.png}
+    \caption{Greedy validation on the daily profile, every 5 days (mean $\pm$
+    standard deviation over three training seeds). Dashed lines: mean of each
+    baseline on the final evaluation seeds, given as a reference.}
+    \label{fig:validation_daily}
+\end{figure}
+
+\paragraph{Results.}
+Table~\ref{tab:dqn_comparison} compares the DQN with the two adaptive
+baselines. The results of \texttt{fixed5}, which is far behind, are given in
+Table~\ref{tab:baselines}.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{llrrrr}
+        \toprule
+        \textbf{Profile} & \textbf{Policy} & \textbf{Reward} &
+        \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
+        \midrule
+        daily & threshold &
+        $-67.72 \ (2.20)$ & $67.68 \ (2.22)$ & $0.00000 \ (0.00000)$ & $29.70 \ (5.00)$ \\
+        & personal &
+        $-63.81 \ (2.27)$ & $63.32 \ (2.47)$ & $0.00000 \ (0.00000)$ & $17.40 \ (2.06)$ \\
+        & DQN &
+        $\mathbf{-52.04} \ (0.71)$ & $\mathbf{50.07} \ (1.52)$ & $0.00000 \ (0.00000)$ & $48.27 \ (24.81)$ \\
+        \midrule
+        volatile & threshold &
+        $-73.19 \ (2.86)$ & $71.97 \ (3.00)$ & $0.00000 \ (0.00000)$ & $83.30 \ (7.03)$ \\
+        & personal &
+        $-68.45 \ (3.60)$ & $66.19 \ (3.15)$ & $0.00012 \ (0.00036)$ & $44.80 \ (4.94)$ \\
+        & DQN &
+        $\mathbf{-61.08} \ (2.74)$ & $\mathbf{60.03} \ (2.87)$ & $0.00000 \ (0.00000)$ & $76.67 \ (42.51)$ \\
+        \midrule
+        shifted\_peak & threshold &
+        $-69.48 \ (3.59)$ & $69.45 \ (3.59)$ & $0.00000 \ (0.00000)$ & $28.60 \ (6.64)$ \\
+        & personal &
+        $-64.28 \ (2.17)$ & $63.61 \ (1.94)$ & $0.00000 \ (0.00000)$ & $20.10 \ (2.66)$ \\
+        & DQN &
+        $\mathbf{-53.05} \ (1.21)$ & $\mathbf{50.49} \ (3.23)$ & $0.00000 \ (0.00000)$ & $26.53 \ (2.33)$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{DQN against the adaptive baselines on the same ten evaluation
+    seeds per profile. Baselines: mean (standard deviation) over 10 episodes.
+    DQN: mean over 30 episodes (standard deviation between the three training
+    runs). Best reward and cost in bold.}
+    \label{tab:dqn_comparison}
+\end{table}
+
+As shown in Table~\ref{tab:dqn_comparison}, the DQN obtains the best mean
+reward and the lowest mean cost on the three profiles. Compared with
+\texttt{personal}, our strongest baseline, the mean reward increases by
+about $11.8$ on \texttt{daily}, $7.4$ on \texttt{volatile} and $11.2$ on
+\texttt{shifted\_peak}. This gain comes with a lower cost: about $21\%$ less
+on \texttt{daily} and \texttt{shifted\_peak}, and $9\%$ less on
+\texttt{volatile}. It is not obtained at the expense of service quality,
+since the drop rate of the DQN is zero on every profile.
+
+However, the DQN changes its configuration more often than \texttt{personal}
+on the three profiles, for example $48.27$ switches against $17.40$ on
+\texttt{daily}. This number also varies a lot between the training runs on
+\texttt{daily} and \texttt{volatile}, with standard deviations of $24.81$ and
+$42.51$, whereas the reward remains much more stable. The three agents
+therefore reach similar rewards with quite different scaling behaviours,
+which could be a problem in a real system where frequent changes are
+undesirable. Moreover, each agent is evaluated on the profile it was trained
+on, so these results do not show whether it can adapt to a different
+workload. This question is studied in Part~C.
+
+% TODO: per-step traces (daily and volatile)
 
 \end{document}
