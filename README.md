@@ -48,6 +48,7 @@ python -m pytest -q                  # simulator and experiment tests
 | `config/dqn_test.yaml` | same configuration with 5 training days, for quick tests |
 | `scripts/run_experiments.py` | runs baselines and/or DQN (train, save, evaluate) for one scenario |
 | `scripts/plot_results.py` | learning curves and LaTeX comparison table from the CSV outputs |
+| `scripts/plot_traces.py` | step-by-step traces of one day: DQN against a baseline, or two DQNs (Part C) |
 | `scripts/tune_thresholds.py` | grid search of the `PersonalPolicy` thresholds on the validation seeds |
 | `tests/test_cloud_env.py` | simulator invariants |
 | `tests/test_experiments.py` | DQN and protocol checks: TD target, validation, save/load, seeds, Part D configurations |
@@ -154,6 +155,8 @@ python scripts/plot_results.py --input_dir results/switch01_volatile --scenario 
 switch cost (0.04), so the evaluation tables use the same metrics as in Part B. The rewards and costs of the
 training and validation curves use the modified switch cost: do not compare them with the baselines.
 
+### What the scripts do and their options
+
 For each scenario, `run_experiments.py`:
 
 1. evaluates the baselines on the evaluation seeds;
@@ -181,6 +184,31 @@ Options of `scripts/plot_results.py`:
 
 We use smooth to have more readable graphs. For true debugging, put it to 1.
 Use one `--output_dir` per experiment: `config.yaml` is overwritten at each run.
+
+`plot_traces.py` replays one evaluation day with two controllers on the same workload, and plots the demand,
+the active and pending servers, the queue and the actions. It needs trained models, but does not train anything.
+
+```bash
+# Part B: DQN against a baseline
+python scripts/plot_traces.py --input_dir results/daily --scenario daily
+
+# Part C: full against reduced observation, trained on daily and shown on shifted_peak
+python scripts/plot_traces.py --input_dir results/daily --compare_dir results/reduced/daily \
+    --train_scenario daily --scenario shifted_peak --output_dir results/traces
+```
+
+Options of `scripts/plot_traces.py`:
+
+| Option | Required | Description |
+|---|---|---|
+| `--input_dir` | yes | folder of the trained DQN (`config.yaml` and `.pt` files) |
+| `--scenario` | yes | scenario of the displayed day |
+| `--train_scenario` | no | scenario the DQN was trained on (default: same as `--scenario`) |
+| `--baseline` | no | `personal` (default), `threshold` or `fixed5`; ignored with `--compare_dir` |
+| `--compare_dir` | no | folder of a second DQN, shown instead of the baseline |
+| `--train_seed` | no | training seed of the displayed DQN (default: 42) |
+| `--eval_seed` | no | workload seed (default: first evaluation seed of the scenario) |
+| `--output_dir` | no | where to write the figure (default: `--input_dir`) |
 
 ### Re-evaluate saved models without retraining
 
