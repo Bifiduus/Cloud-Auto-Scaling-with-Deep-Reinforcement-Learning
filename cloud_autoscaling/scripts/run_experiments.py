@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
+from dataclasses import replace
 from pathlib import Path
 from gymnasium import spaces
 
@@ -50,10 +51,16 @@ def run_dqn(env, scenario: str, config: dict, output_dir: Path,
             load_dir: Path | None = None, train_scenario: str | None = None):
     name = config["experiment"]["name"]
 
+    # Part D: optional switch cost used for training only. The evaluation
+    # environment always keeps the default reward weights.
+    switch_cost = config["training"].get("switch_cost", env.cfg.switch_cost)
+    train_env = CloudAutoScalingEnv(replace(env.cfg, switch_cost=switch_cost))
+
     if config["observation"] == "full":
         pass
     elif config["observation"] == "reduced":
         env = ReducedObservationWrapper(env)
+        train_env = ReducedObservationWrapper(train_env)
     else:
         raise ValueError(f"Unsupported observation mode: {config['observation']}")
 
@@ -99,7 +106,7 @@ def run_dqn(env, scenario: str, config: dict, output_dir: Path,
                     "train_seed": seed,
                     **row,
                 }
-                for row in train_policy(env, policy, seed, config)
+                for row in train_policy(train_env, policy, seed, config)
             ]
             save_csv(train_results, output_dir /
                      f"train_{name}_seed{seed}_{scenario}.csv")

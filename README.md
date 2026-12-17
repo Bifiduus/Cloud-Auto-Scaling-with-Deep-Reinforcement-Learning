@@ -24,7 +24,7 @@ python3 -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-python -m pytest -q                  # simulator tests
+python -m pytest -q                  # simulator and experiment tests
 ```
 
 ## Project files
@@ -39,14 +39,17 @@ python -m pytest -q                  # simulator tests
 | `agents/replay_buffers.py` | uniform and prioritized replay buffers |
 | `train.py` | training loop (one episode = one simulated day of 288 steps) |
 | `eval.py` | greedy evaluation (epsilon = 0) on fixed seeds |
-| `utils/seeding.py` | training and evaluation seeds |
+| `utils/seeding.py` | training, validation and evaluation seeds |
 | `utils/config.py` | YAML configuration loading/saving |
 | `config/dqn.yaml` | main DQN configuration |
 | `config/dqn_reduced.yaml` | DQN configuration with the reduced observation (Part C) |
-| `config/dqn_test.yaml` | same configuration with 2 training days, for quick tests |
+| `config/dqn_gamma05.yaml`, `config/dqn_gamma09.yaml` | main configuration with `gamma` = 0.5 or 0.9 (Part D) |
+| `config/dqn_switch01.yaml`, `config/dqn_switch03.yaml` | main configuration trained with a switch cost of 0.1 or 0.3 (Part D) |
+| `config/dqn_test.yaml` | same configuration with 5 training days, for quick tests |
 | `scripts/run_experiments.py` | runs baselines and/or DQN (train, save, evaluate) for one scenario |
 | `scripts/plot_results.py` | learning curves and LaTeX comparison table from the CSV outputs |
 | `tests/test_cloud_env.py` | simulator invariants |
+| `tests/test_experiments.py` | DQN and protocol checks: TD target, validation, save/load, seeds, Part D configurations |
 
 ## Seeds
 
@@ -57,11 +60,11 @@ Defined in `cloud_autoscaling/utils/seeding.py`:
 - **Evaluation seeds** (shared by all controllers): 1000–1009 (`daily`), 2000–2009 (`volatile`), 3000–3009 (`shifted_peak`).
 
 
-Training and evaluation seeds are disjoint. Every controller is evaluated on exactly the same workloads.
+Training, validation and evaluation seeds are disjoint. Every controller is evaluated on exactly the same workloads.
 
 ## Usage
 
-### Quick test (2 training days, a few seconds per run)
+### Quick test (5 training days, a few seconds per run)
 
 ```bash
 python scripts/run_experiments.py --method all --scenario daily \
@@ -115,6 +118,32 @@ done
 
 Here `plot_results.py` only writes the LaTeX table: there are no learning curves without training.
 
+### Part D: influence of the discount factor and of the switch cost
+
+Each configuration changes a single factor of `config/dqn.yaml`. The reference (`gamma` = 0.99, switch cost = 0.04)
+is the `daily` run of Part B.
+
+```bash
+for c in gamma05 gamma09 switch01 switch03; do
+    python scripts/run_experiments.py --method all --scenario daily \
+        --config config/dqn_$c.yaml --output_dir results/$c
+    python scripts/plot_results.py --input_dir results/$c --scenario daily --dqn_name dqn_$c
+done
+```
+
+We also train with a switch cost of 0.1 on `volatile`. This extra run seems relevant because it is the profile where
+the DQN of Part B changes its configuration most often, and where this number varies most between training seeds:
+
+```bash
+python scripts/run_experiments.py --method all --scenario volatile \
+    --config config/dqn_switch01.yaml --output_dir results/switch01_volatile
+python scripts/plot_results.py --input_dir results/switch01_volatile --scenario volatile --dqn_name dqn_switch01
+```
+
+`training.switch_cost` only changes the reward used for training. The final evaluation always uses the default
+switch cost (0.04), so the evaluation tables use the same metrics as in Part B. The rewards and costs of the
+training and validation curves use the modified switch cost: do not compare them with the baselines.
+
 For each scenario, `run_experiments.py`:
 
 1. evaluates the baselines on the evaluation seeds;
@@ -162,7 +191,7 @@ Written in `--output_dir`:
 |---|---|
 | `eval_baselines_<scenario>.csv` | baselines, one row per evaluation episode |
 | `eval_<policy>_<scenario>.csv` | one baseline only |
-| `train_<name>_<scenario>.csv` | DQN training, one row per (training seed, day) |
+| `train_<name>_<scenario>.csv` | DQN training, one row per (training seed, day); the `val_*` columns (greedy validation) are filled every `training.eval_every` days |
 | `eval_<name>_<scenario>.csv` | DQN greedy evaluation, one row per (training seed, evaluation seed) |
 | `<name>_seed<s>_<scenario>.pt` | saved DQN (weights, target network, optimizer, replay buffer, RNG states) |
 | `config.yaml` | copy of the configuration used |

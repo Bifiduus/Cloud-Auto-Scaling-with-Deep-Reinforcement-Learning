@@ -1,0 +1,27 @@
+experiment:
+  name: dqn_switch01
+
+observation: full
+
+network:
+  type: mlp
+  hidden_dims: [128, 128]
+
+dqn:
+  learning_rate: 0.00025
+  gamma: 0.99
+  batch_size: 32
+  replay_capacity: 50000
+  target_update_freq: 50
+
+exploration:
+  epsilon_start: 1.0
+  epsilon_end: 0.05
+  epsilon_decay_factor: 0.963
+
+training:
+  num_days: 100  # episodes
+  eval_every: 5  # greedy validation every 5 days (0 = disabled)
+  switch_cost: 0.1  # training reward only (default: 0.04)
+
+device: cpu
