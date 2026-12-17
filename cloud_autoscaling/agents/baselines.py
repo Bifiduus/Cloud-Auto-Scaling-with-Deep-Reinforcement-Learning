@@ -3,14 +3,26 @@ import numpy as np
 
 from agents.base import Policy
 
+# (upper, lower) thresholds of PersonalPolicy for each profile, found by
+# scripts/tune_thresholds.py on the validation seeds.
+PERSONAL_THRESHOLDS = {
+    "daily": (1.0, 0.65),
+    "volatile": (0.8, 0.6),
+    "shifted_peak": (1.1, 0.65),
+}
+
 
 class PersonalPolicy(Policy):
-    """We try to look at the previous evolution of demand on the 2 last steps to adapt to estimated future demand."""
+    """Threshold controller on the mean demand of the last 3 steps, aware of pending servers.
 
-    def __init__(self, env, upper: float = 0.8, lower: float = 0.35):
+    The thresholds tuned for the current profile are used unless given explicitly.
+    """
+
+    def __init__(self, env, upper: float | None = None, lower: float | None = None):
+        tuned_upper, tuned_lower = PERSONAL_THRESHOLDS[env.cfg.scenario]
         self.env = env
-        self.upper = upper
-        self.lower = lower
+        self.upper = tuned_upper if upper is None else upper
+        self.lower = tuned_lower if lower is None else lower
         self.previous_demand = []
 
     def reset(self, seed: int | None = None) -> None:

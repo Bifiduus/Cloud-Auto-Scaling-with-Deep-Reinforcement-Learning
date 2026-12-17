@@ -33,7 +33,7 @@ python -m pytest -q                  # simulator and experiment tests
 |---|---|
 | `environment/env.py`, `environment/workload.py` | Gymnasium simulator and the three synthetic demand profiles (`daily`, `volatile`, `shifted_peak`) |
 | `agents/base.py` | `Policy` and `LearningPolicy` interfaces |
-| `agents/baselines.py` | fixed-capacity, reactive threshold, random, and our trend-based `PersonalPolicy` |
+| `agents/baselines.py` | fixed-capacity, reactive threshold, random, and our trend-based `PersonalPolicy` (thresholds tuned for each profile) |
 | `agents/dqn.py` | DQN: experience replay, target network, epsilon-greedy, save/load |
 | `agents/networks.py` | MLP Q-network |
 | `agents/replay_buffers.py` | uniform and prioritized replay buffers |
@@ -48,6 +48,7 @@ python -m pytest -q                  # simulator and experiment tests
 | `config/dqn_test.yaml` | same configuration with 5 training days, for quick tests |
 | `scripts/run_experiments.py` | runs baselines and/or DQN (train, save, evaluate) for one scenario |
 | `scripts/plot_results.py` | learning curves and LaTeX comparison table from the CSV outputs |
+| `scripts/tune_thresholds.py` | grid search of the `PersonalPolicy` thresholds on the validation seeds |
 | `tests/test_cloud_env.py` | simulator invariants |
 | `tests/test_experiments.py` | DQN and protocol checks: TD target, validation, save/load, seeds, Part D configurations |
 
@@ -72,6 +73,15 @@ python scripts/run_experiments.py --method all --scenario daily \
 python scripts/plot_results.py --input_dir results/test/daily --scenario daily \
     --dqn_name dqn_test --smooth 1
 ```
+
+### Part A: tune the thresholds of `PersonalPolicy` (a few seconds)
+
+```bash
+python scripts/tune_thresholds.py --output_dir results/tuned
+```
+
+The selected values are already stored in `PERSONAL_THRESHOLDS` (`agents/baselines.py`): this command is only
+needed to check them or to tune again.
 
 ### Part B: train and evaluate on each scenario
 

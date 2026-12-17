@@ -328,15 +328,14 @@ observed demand, defined as incoming arrivals plus the current queue length.
 It applies two distinct thresholds to avoid reacting identically to demand
 increases and decreases:
 \begin{itemize}
-    \item The scale-up threshold is set to $0.8$. A new server is requested
-    when the moving average exceeds $0.8$ times the available capacity.
-    Available capacity accounts for both active and pending servers.
-    Consequently, the controller does not request additional servers when
-    enough capacity is already starting up.
-    \item The scale-down threshold is set to $0.35$. An active server is
-    removed when the moving average falls below $0.35$ times the capacity
-    of the active servers, provided that the minimum server constraint is
-    respected.
+    \item \textbf{Scale-up.} A new server is requested when the moving average
+    exceeds the upper threshold times the available capacity. Available
+    capacity accounts for both active and pending servers. Consequently, the
+    controller does not request additional servers when enough capacity is
+    already starting up.
+    \item \textbf{Scale-down.} An active server is removed when the moving
+    average falls below the lower threshold times the capacity of the active
+    servers, provided that the minimum server constraint is respected.
 \end{itemize}
 If neither condition is met, the controller keeps the current configuration.
 The use of separate upper and lower thresholds introduces hysteresis, while
@@ -344,6 +343,13 @@ the moving average reduces sensitivity to short-lived demand fluctuations.
 Taking pending servers into account when scaling up also avoids redundant
 server-start requests. This policy therefore combines a simple traffic-trend
 smoother, hysteresis and pending-server awareness, without using learning.
+
+We tuned the two thresholds for each profile with a grid search over 108 pairs.
+The pair with the best mean reward on five validation seeds is kept; the
+evaluation seeds are not used for this choice. The selected (upper, lower)
+thresholds are $(1.0, 0.65)$ on \texttt{daily}, $(0.8, 0.6)$ on
+\texttt{volatile} and $(1.1, 0.65)$ on \texttt{shifted\_peak}. The
+\texttt{threshold} controller keeps its supplied values, $(0.8, 0.35)$.
 
 \subsection{Reward and operational metrics}
 % ==================================================
@@ -366,21 +372,21 @@ configuration switches.
         & threshold &
         $-67.72 \ (2.20)$ & $67.68 \ (2.22)$ & $0.00000 \ (0.00000)$ & $29.70 \ (5.00)$ \\
         & personal &
-        $\mathbf{-63.81} \ (2.27)$ & $\mathbf{63.32} \ (2.47)$ & $0.00000 \ (0.00000)$ & $17.40 \ (2.06)$ \\
+        $\mathbf{-54.19} \ (1.80)$ & $\mathbf{48.00} \ (1.04)$ & $0.00082 \ (0.00098)$ & $57.00 \ (4.17)$ \\
         \midrule
         volatile & fixed5 &
         $-111.06 \ (8.40)$ & $86.26 \ (0.00)$ & $0.01356 \ (0.00554)$ & $2.00 \ (0.00)$ \\
         & threshold &
         $-73.19 \ (2.86)$ & $71.97 \ (3.00)$ & $0.00000 \ (0.00000)$ & $83.30 \ (7.03)$ \\
         & personal &
-        $\mathbf{-68.45} \ (3.60)$ & $\mathbf{66.19} \ (3.15)$ & $0.00012 \ (0.00036)$ & $44.80 \ (4.94)$ \\
+        $\mathbf{-61.96} \ (3.20)$ & $\mathbf{57.04} \ (2.15)$ & $0.00025 \ (0.00075)$ & $103.40 \ (5.77)$ \\
         \midrule
         shifted\_peak & fixed5 &
         $-110.60 \ (7.32)$ & $86.26 \ (0.00)$ & $0.01333 \ (0.00441)$ & $2.00 \ (0.00)$ \\
         & threshold &
         $-69.48 \ (3.59)$ & $69.45 \ (3.59)$ & $0.00000 \ (0.00000)$ & $28.60 \ (6.64)$ \\
         & personal &
-        $\mathbf{-64.28} \ (2.17)$ & $\mathbf{63.61} \ (1.94)$ & $0.00000 \ (0.00000)$ & $20.10 \ (2.66)$ \\
+        $\mathbf{-55.15} \ (2.55)$ & $\mathbf{47.06} \ (1.40)$ & $0.00165 \ (0.00173)$ & $47.50 \ (6.33)$ \\
         \bottomrule
     \end{tabular}
     \caption{Evaluation of the non-learning policies: mean (standard
@@ -394,19 +400,19 @@ reward and cost, and it drops more than $1\%$ of the requests on every
 profile. Its two switches per episode are not a sign of better control:
 they only reflect a capacity that never adapts to demand.
 
-The \texttt{personal} controller obtains a better mean reward than
-\texttt{threshold} on the three profiles. This gain does not come from
-spending more resources: the mean cost is also lower, by about $6\%$ on
-\texttt{daily} and $8\%$ on \texttt{volatile} and \texttt{shifted\_peak}.
-The number of switches decreases as well (e.g.\ from $83.3$ to $44.8$ on
-\texttt{volatile}), which is the intended effect of the moving average and
-the hysteresis.
+The \texttt{personal} controller obtains a much better mean reward than
+\texttt{threshold} on the three profiles, with a lower mean cost: about $29\%$
+less on \texttt{daily}, $21\%$ on \texttt{volatile} and $32\%$ on
+\texttt{shifted\_peak}. Its tuned thresholds keep less spare capacity.
 
-The only drawback concerns service quality. On \texttt{volatile},
-\texttt{personal} drops $0.012\%$ of the requests on average, whereas
-\texttt{threshold} drops none. These losses come from a single episode out
-of ten. Overall, \texttt{personal} is the best non-learning policy we
-tested, and it fulfills its role as the stronger baseline.
+This gain has two drawbacks. First, \texttt{personal} changes its configuration
+more often, for example $57.00$ switches against $29.70$ on \texttt{daily}.
+Second, it drops a few requests: $0.08\%$ on \texttt{daily}, $0.03\%$ on
+\texttt{volatile} and $0.17\%$ on \texttt{shifted\_peak}, whereas
+\texttt{threshold} drops none. These losses remain about 8 to 50 times smaller
+than those of \texttt{fixed5}, but whether they are acceptable depends on the
+application. With this reservation, \texttt{personal} is the best non-learning
+policy we tested, and it fulfills its role as the stronger baseline.
 
 % ==================================================
 \section{Deep Q-Learning}
@@ -523,10 +529,10 @@ controllers face the same workloads.
 
 \paragraph{Learning curve.}
 Figure~\ref{fig:validation_daily} shows the greedy validation on the daily
-profile. The mean reward of the DQN exceeds that of \texttt{personal} from
-day 35 and then improves only slowly, while the cost stays below that of all the
-baselines. The number of switches remains much less stable, both during
-training and between training seeds.
+profile. The mean reward of the DQN exceeds that of \texttt{threshold} from
+day 25 and reaches the level of \texttt{personal} around day 60. It then changes
+little and stays close to \texttt{personal}. The number of switches remains much
+less stable, both during training and between training seeds.
 
 \begin{figure}[H]
     \centering
@@ -553,23 +559,23 @@ Table~\ref{tab:baselines}.
         daily & threshold &
         $-67.72 \ (2.20)$ & $67.68 \ (2.22)$ & $0.00000 \ (0.00000)$ & $29.70 \ (5.00)$ \\
         & personal &
-        $-63.81 \ (2.27)$ & $63.32 \ (2.47)$ & $0.00000 \ (0.00000)$ & $17.40 \ (2.06)$ \\
+        $-54.19 \ (1.80)$ & $\mathbf{48.00} \ (1.04)$ & $0.00082 \ (0.00098)$ & $57.00 \ (4.17)$ \\
         & DQN &
-        $\mathbf{-52.04} \ (0.71)$ & $\mathbf{50.07} \ (1.52)$ & $0.00000 \ (0.00000)$ & $48.27 \ (24.81)$ \\
+        $\mathbf{-52.04} \ (0.71)$ & $50.07 \ (1.52)$ & $0.00000 \ (0.00000)$ & $48.27 \ (24.81)$ \\
         \midrule
         volatile & threshold &
         $-73.19 \ (2.86)$ & $71.97 \ (3.00)$ & $0.00000 \ (0.00000)$ & $83.30 \ (7.03)$ \\
         & personal &
-        $-68.45 \ (3.60)$ & $66.19 \ (3.15)$ & $0.00012 \ (0.00036)$ & $44.80 \ (4.94)$ \\
+        $-61.96 \ (3.20)$ & $\mathbf{57.04} \ (2.15)$ & $0.00025 \ (0.00075)$ & $103.40 \ (5.77)$ \\
         & DQN &
-        $\mathbf{-61.08} \ (2.74)$ & $\mathbf{60.03} \ (2.87)$ & $0.00000 \ (0.00000)$ & $76.67 \ (42.51)$ \\
+        $\mathbf{-61.08} \ (2.74)$ & $60.03 \ (2.87)$ & $0.00000 \ (0.00000)$ & $76.67 \ (42.51)$ \\
         \midrule
         shifted\_peak & threshold &
         $-69.48 \ (3.59)$ & $69.45 \ (3.59)$ & $0.00000 \ (0.00000)$ & $28.60 \ (6.64)$ \\
         & personal &
-        $-64.28 \ (2.17)$ & $63.61 \ (1.94)$ & $0.00000 \ (0.00000)$ & $20.10 \ (2.66)$ \\
+        $-55.15 \ (2.55)$ & $\mathbf{47.06} \ (1.40)$ & $0.00165 \ (0.00173)$ & $47.50 \ (6.33)$ \\
         & DQN &
-        $\mathbf{-53.05} \ (1.21)$ & $\mathbf{50.49} \ (3.23)$ & $0.00000 \ (0.00000)$ & $26.53 \ (2.33)$ \\
+        $\mathbf{-53.05} \ (1.21)$ & $50.49 \ (3.23)$ & $0.00000 \ (0.00000)$ & $26.53 \ (2.33)$ \\
         \bottomrule
     \end{tabular}
     \caption{DQN against the adaptive baselines on the same ten evaluation
@@ -580,25 +586,106 @@ Table~\ref{tab:baselines}.
 \end{table}
 
 As shown in Table~\ref{tab:dqn_comparison}, the DQN obtains the best mean
-reward and the lowest mean cost on the three profiles. Compared with
-\texttt{personal}, our strongest baseline, the mean reward increases by
-about $11.8$ on \texttt{daily}, $7.4$ on \texttt{volatile} and $11.2$ on
-\texttt{shifted\_peak}. This gain comes with a lower cost: about $21\%$ less
-on \texttt{daily} and \texttt{shifted\_peak}, and $9\%$ less on
-\texttt{volatile}. It is not obtained at the expense of service quality,
-since the drop rate of the DQN is zero on every profile.
+reward on the three profiles. The gain over \texttt{threshold} is large, between
+$12.1$ and $16.4$ points. Compared with \texttt{personal}, our strongest
+baseline, it is much smaller: about $2.1$ points on \texttt{daily} and
+\texttt{shifted\_peak}, where each of the three training runs has a better mean
+reward than \texttt{personal}, and $0.9$ point on \texttt{volatile}, where this
+is the case for only two runs out of three. On \texttt{volatile}, we therefore
+cannot conclude that the DQN is better.
 
-However, the DQN changes its configuration more often than \texttt{personal}
-on the three profiles, for example $48.27$ switches against $17.40$ on
-\texttt{daily}. This number also varies a lot between the training runs on
-\texttt{daily} and \texttt{volatile}, with standard deviations of $24.81$ and
-$42.51$, whereas the reward remains much more stable. The three agents
-therefore reach similar rewards with quite different scaling behaviours,
-which could be a problem in a real system where frequent changes are
-undesirable. Moreover, each agent is evaluated on the profile it was trained
-on, so these results do not show whether it can adapt to a different
-workload. This question is studied in Part~C.
+The two controllers reach these rewards differently. The DQN costs $4\%$ to
+$7\%$ more than \texttt{personal}, but it drops no request in any evaluation
+episode, whereas \texttt{personal} drops some on every profile. The DQN also
+makes fewer switches on average, but this number varies a lot between the
+training runs on \texttt{daily} and \texttt{volatile}, with standard deviations
+of $24.81$ and $42.51$. The three agents therefore reach similar rewards with
+quite different scaling behaviours, which could be a problem in a real system.
+Moreover, each agent is evaluated on the profile it was trained on, so these
+results do not show whether it can adapt to a different workload. This question
+is studied in Part~C.
 
-% TODO: per-step traces (daily and volatile)
+% ==================================================
+\section{Anticipation and generalization}
+% ==================================================
+
+% ==================================================
+\section{Critical analysis}
+% ==================================================
+
+\subsection{Discount factor and switch cost}
+% --------------------------------------------------
+We study the discount factor $\gamma$, which sets how far the agent looks ahead,
+and the switch cost, to see whether it corrects the unstable number of switches
+of Section~\ref{sec:dqn_comparison}. We change one factor at a time, on \texttt{daily}, our reference profile. The
+same configurations can be run on the two other profiles, but we only did so
+for one case, described below.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{lrrrrr}
+        \toprule
+        \textbf{Controller} & \textbf{Reward} & \textbf{Servers} &
+        \textbf{Queue} & \textbf{Drop rate} & \textbf{Switches} \\
+        \midrule
+        DQN (reference) &
+        $-52.04 \ (0.71)$ & $48.13$ & $1.98$ & $0.00000$ & $48.27 \ (24.81)$ \\
+        DQN, $\gamma = 0.9$ &
+        $-52.21 \ (2.79)$ & $49.19$ & $0.84$ & $0.00000$ & $54.43 \ (30.15)$ \\
+        DQN, $\gamma = 0.5$ &
+        $-54.21 \ (2.35)$ & $42.02$ & $10.82$ & $0.00003$ & $33.33 \ (9.00)$ \\
+        DQN, switch cost $0.1$ &
+        $-55.66 \ (2.07)$ & $54.75$ & $0.24$ & $0.00000$ & $17.07 \ (1.78)$ \\
+        DQN, switch cost $0.3$ &
+        $-57.30 \ (4.39)$ & $56.40$ & $0.35$ & $0.00000$ & $13.63 \ (1.68)$ \\
+        \midrule
+        personal &
+        $-54.19 \ (1.80)$ & $45.72$ & $4.97$ & $0.00082$ & $57.00 \ (4.17)$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Influence of $\gamma$ and of the training switch cost on
+    \texttt{daily}. Reference: $\gamma = 0.99$, switch cost $0.04$. Servers:
+    cost without the switches. Queue: queue penalty. Standard deviations as in
+    Table~\ref{tab:dqn_comparison}.}
+    \label{tab:factors}
+\end{table}
+
+\textbf{Discount factor.} There is no clear difference between $\gamma = 0.9$ and
+$0.99$: looking about 10 steps ahead seems sufficient. With $\gamma = 0.5$, the
+horizon is about 2 steps, as short as the startup delay: the agent keeps fewer
+servers and accepts much longer queues.
+
+\textbf{Switch cost.} With $0.1$, the switches fall from $48.27$ to $17.07$ and
+become stable between runs, for a higher server cost. A value of $0.3$ brings
+little more. As switches are the most frequent on \texttt{volatile}, we made one additional
+run there with $0.1$ (not shown in Table~\ref{tab:factors}): the switches fall
+from $76.67$ to $36.40$, without a higher server cost or any dropped request.
+
+\subsection{Sample efficiency and computational cost}
+% --------------------------------------------------
+One run uses $28\,800$ interactions and takes about 39 seconds on a CPU. On
+\texttt{daily}, the validation reward exceeds that of \texttt{threshold} from day
+25 ($7\,200$ interactions) and reaches that of \texttt{personal} around day 60
+($17\,280$). The computation is therefore cheap, but 60 days of partly random
+actions would not be acceptable on a real system: a simulator is needed.
+
+\subsection{Learned controller versus tuned threshold policy}
+% --------------------------------------------------
+The result strongly depends on the tuning of the baseline. With the supplied
+thresholds, \texttt{personal} only reaches $-63.81$ on \texttt{daily}: tuning two
+values removes most of the advantage of the DQN.
+\begin{itemize}
+    \item \textbf{Outperform:} on \texttt{daily} and \texttt{shifted\_peak}, the
+    DQN keeps about 2 points of advantage and drops no request. A possible reason
+    is that it observes the time of day and can prepare for the evening peak.
+    \item \textbf{Equal:} on \texttt{volatile}, the difference is smaller than the
+    variability between runs. The demand is noisier, so anticipation helps less.
+    \item \textbf{Underperform:} this can happen if the training is too short or
+    the reward badly chosen. A threshold policy is also easier to tune and to
+    interpret.
+\end{itemize}
+These conclusions rely on three training runs per configuration, so small
+differences should be interpreted with caution.
 
 \end{document}
