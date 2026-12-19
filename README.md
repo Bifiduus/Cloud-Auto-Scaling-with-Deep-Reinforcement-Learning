@@ -75,7 +75,7 @@ python scripts/plot_results.py --input_dir results/test/daily --scenario daily \
     --dqn_name dqn_test --smooth 1
 ```
 
-### Part A: tune the thresholds of `PersonalPolicy` (a few seconds)
+### Part A: tune the thresholds of `PersonalPolicy`
 
 ```bash
 python scripts/tune_thresholds.py --output_dir results/tuned
