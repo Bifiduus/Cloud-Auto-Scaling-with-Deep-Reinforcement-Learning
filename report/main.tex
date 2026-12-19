@@ -647,8 +647,8 @@ When evaluating the same controller, that has been trained on the daily scenario
         \toprule
         \textbf{Observation} & \textbf{Reward} & \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
         \midrule
-        full & $\mathbf{-54.74} \ (3.90)$ & $\mathbf{53.62} \ (4.60)$ & $\mathbf{0.00000} \ (0.00000)$ & $\mathbf{51.60} \ (25.17)$ \\
-        reduced & $-67.28 \ (15.27)$ & $64.17 \ (17.14)$ & $\mathbf{0.00000} \ (0.00000)$ & $85.13 \ (64.21)$ \\
+        full & $\mathbf{-52.04} \ (0.71)$ & $\mathbf{50.07} \ (1.52)$ & $\mathbf{0.00000} \ (0.00000)$ & $\mathbf{48.27} \ (24.81)$ \\
+        reduced & $-63.65 \ (8.21)$ & $61.44 \ (10.33)$ & $\mathbf{0.00000} \ (0.00000)$ & $65.37 \ (33.93)$ \\
         \bottomrule
     \end{tabular}
     \caption{Daily: full vs. reduced. Evaluation results on the daily workload profile.}
@@ -667,13 +667,28 @@ While the version with the full observation may expect this pattern learned from
         \toprule
         \textbf{Observation} & \textbf{Reward} & \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
         \midrule
-        full & $\mathbf{-59.83} \ (4.17)$ & $\mathbf{53.34} \ (4.59)$ & $0.00186 \ (0.00240)$ & $\mathbf{52.90} \ (25.70)$ \\
-        reduced & $-67.57 \ (14.27)$ & $64.12 \ (16.43)$ & $\mathbf{0.00000} \ (0.00000)$ & $88.73 \ (67.09)$ \\
+        full & $\mathbf{-57.44} \ (1.97)$ & $\mathbf{49.85} \ (1.15)$ & $0.00179 \ (0.00135)$ & $\mathbf{50.83} \ (24.00)$ \\
+        reduced & $-64.07 \ (7.78)$ & $61.80 \ (10.00)$ & $\mathbf{0.00000} \ (0.00000)$ & $66.57 \ (34.58)$ \\
         \bottomrule
     \end{tabular}
     \caption{Daily to \texttt{shifted\_peak}: full vs. reduced. Evaluation results on the daily workload profile.}
     \label{tab:comparison_time_cues_daily_to_shifted_peak}
 \end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.92\textwidth]{trace_dqn_mlp_vs_dqn_mlp_reduced_daily_to_shifted_peak_seed42_3000.png}
+    \caption{One day on \texttt{shifted\_peak} (evaluation seed 3000): full
+    observation (left) and reduced observation (right), both trained on
+    \texttt{daily} with seed 42.}
+    \label{fig:trace_shifted}
+\end{figure}
+
+Figure~\ref{fig:trace_shifted} shows one such day. The full controller does not
+scale up at 18:00, the time of the peak during training: it waits for the demand
+to rise. It is nevertheless late, and its queue exceeds 200 requests before the
+peak at 20:00. The reduced controller handles the peak with more servers, but it
+repeatedly starts and stops a server at night, which creates many short queues.
 
 All in all, the extra signals, especially the time cues, improve the overall performance.
 At the same time, it may introduce an extra bias that hampers the generalization abilities of our model.
@@ -785,5 +800,18 @@ values removes most of the advantage of the DQN.
 \end{itemize}
 These conclusions rely on three training runs per configuration, so small
 differences should be interpreted with caution.
+
+% ==================================================
+\section*{Contributions}
+% ==================================================
+
+\hspace*{\parindent}\textbf{Jonas Keller} (tasks A.1, A.2, B.1, B.2 and Part~C): system dynamics and
+MDP formalization, implementation of the DQN and of its training procedure,
+reduced observation and generalization study.
+
+\textbf{Loïc Thin} (tasks A.3, A.4, B.3, B.4, B.5 and Part~D): evaluation of the
+baselines, design and tuning of \texttt{personal}, termination and truncation,
+training metrics and greedy validation, comparison of the DQN with the baselines,
+and critical analysis.
 
 \end{document}
