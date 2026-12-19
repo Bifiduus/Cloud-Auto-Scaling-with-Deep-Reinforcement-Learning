@@ -306,7 +306,7 @@ For the other values, it has been shown above how to calculate them given the cu
 \subsection{Markov Property}
 As already explained in the previous section, the Markov property only holds as long as the simulation and the horizon end before midnight.
 Also, as the demand is rounded and clamped, the exact value cannot always be determined from the previous state so that the next state.
-For full Markovian, the state would have to contain the current residual demand itself, that is used by the workload model and updated sequentially.
+For full Markovian, the observation would have to contain the current residual demand itself, that is used by the workload model and updated sequentially.
 
 \subsection{Modelling Assumptions}
 Firstly, the chosen action space very limited: In contrast to reality, we can only start or remove one server at a time step.
@@ -636,14 +636,55 @@ is studied in Part~C.
 
 \subsection{Impact of time cues}
 
+According to \autoref{tab:comparison_time_cues_daily}, stripping off the time-of-day and previous-demand information from the observation does deteriorate the controller performance.
+When evaluating the same controller, that has been trained on the daily scenario, on the \texttt{shifted\_peak} scenario, this is still true for the reward and cost (see \autoref{tab:comparison_time_cues_daily_to_shifted_peak}).
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{lrrrr}
+        \toprule
+        \textbf{Observation} & \textbf{Reward} & \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
+        \midrule
+        full & $\mathbf{-54.74} \ (3.90)$ & $\mathbf{53.62} \ (4.60)$ & $\mathbf{0.00000} \ (0.00000)$ & $\mathbf{51.60} \ (25.17)$ \\
+        reduced & $-67.28 \ (15.27)$ & $64.17 \ (17.14)$ & $\mathbf{0.00000} \ (0.00000)$ & $85.13 \ (64.21)$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Daily: full vs. reduced. Evaluation results on the daily workload profile.}
+    \label{tab:comparison_time_cues_daily}
+\end{table}
+
+However, we notice that the trade-off between cost and drop rate is handled better by the controller that receives only the reduced cost.
+While its cost is almost the same as for the \texttt{daily} scenario, there is no increase in the drop rate for the \texttt{shifted\_peak} scenario.
+This makes sense as it has no notion of time so that it cannot overfit as easily to certain temporal patterns.
+While the version with the full observation may expect this pattern learned from the daily scenario, the controller with reduced observations does not have this bias and is therefore more robust to shifted peaks.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{lrrrr}
+        \toprule
+        \textbf{Observation} & \textbf{Reward} & \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
+        \midrule
+        full & $\mathbf{-59.83} \ (4.17)$ & $\mathbf{53.34} \ (4.59)$ & $0.00186 \ (0.00240)$ & $\mathbf{52.90} \ (25.70)$ \\
+        reduced & $-67.57 \ (14.27)$ & $64.12 \ (16.43)$ & $\mathbf{0.00000} \ (0.00000)$ & $88.73 \ (67.09)$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Daily to \texttt{shifted\_peak}: full vs. reduced. Evaluation results on the daily workload profile.}
+    \label{tab:comparison_time_cues_daily_to_shifted_peak}
+\end{table}
+
+All in all, the extra signals, especially the time cues, improve the overall performance.
+At the same time, it may introduce an extra bias that hampers the generalization abilities of our model.
+
 \subsection{Markovian property for reduced observation}
 By reducing the observed state $\hat{s}_t \in \hat{\mathcal{S}}$ at time step $t$ to
 \begin{equation*}
-    s_t = \left(
+    \hat{s}_t = \left(
         n_t, q_t, d_t,
         p_{1,t}, \ldots, p_{K,t}
     \right)
-\end{equation*},
+\end{equation*}
 we lose all explicit time information and we reduce our demand history to the current arrivals.
 Without this knowledge, we cannot determine the next state (probability) only from our current state.
 Particularly, the next demand $D_{t+1}$ is directly connected to the previous residual $R_t$ whose computation requires the time of day $h_t$.
