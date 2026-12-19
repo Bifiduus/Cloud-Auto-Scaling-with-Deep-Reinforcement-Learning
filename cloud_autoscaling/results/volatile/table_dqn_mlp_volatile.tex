@@ -1,0 +1,16 @@
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{lrrrr}
+        \toprule
+        \textbf{Policy} & \textbf{Reward} & \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
+        \midrule
+        fixed5 & $-111.06 \ (8.40)$ & $86.26 \ (0.00)$ & $0.01356 \ (0.00554)$ & $\mathbf{2.00} \ (0.00)$ \\
+        threshold & $-73.19 \ (2.86)$ & $71.97 \ (3.00)$ & $\mathbf{0.00000} \ (0.00000)$ & $83.30 \ (7.03)$ \\
+        personal & $-61.96 \ (3.20)$ & $\mathbf{57.04} \ (2.15)$ & $0.00025 \ (0.00075)$ & $103.40 \ (5.77)$ \\
+        dqn\_mlp & $\mathbf{-59.83} \ (1.38)$ & $58.14 \ (1.92)$ & $\mathbf{0.00000} \ (0.00000)$ & $100.40 \ (47.00)$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Evaluation results on the volatile workload profile.}
+    \label{tab:volatile_comparison}
+\end{table}
