@@ -11,7 +11,7 @@ and is compared with non-learning baselines on synthetic workloads.
 |---|---|
 | `cloud_autoscaling/` | code: simulator, baselines, DQN, training/evaluation scripts |
 | `cloud_autoscaling/README.md` | original starter-kit description (environment, API, observation, actions) |
-| `report/` | LaTeX report (`main.tex`) |
+| `report/` | report: `main.pdf` and its LaTeX source `main.tex` |
 | `assignment.pdf` | project statement |
 
 ## Setup
@@ -65,6 +65,11 @@ Defined in `cloud_autoscaling/utils/seeding.py`:
 Training, validation and evaluation seeds are disjoint. Every controller is evaluated on exactly the same workloads.
 
 ## Usage
+
+The results used in the report (CSV files, figures, tables) are provided in `cloud_autoscaling/results/`.
+
+The trained models (`.pt`) are not included because of their size. Run the training commands below to create them
+before using `plot_traces.py` or `--load_dir`. These commands overwrite the provided results.
 
 ### Quick test (5 training days, a few seconds per run)
 
