@@ -260,7 +260,7 @@ where the noise parameter depends on the scenario:
         17\text{,} \quad \text{otherwise}
     \end{cases}
 \end{equation*}
-We can estimate the previous residual from the previous demand by computing the previous:
+We can estimate the previous residual from the previous demand by:
 \begin{equation*}
     \begin{split}
         R_t &\approx D_t - \lambda_{t} \\
@@ -305,29 +305,30 @@ For the other values, it has been shown above how to calculate them given the cu
 
 \subsection{Markov Property}
 As already explained in the previous section, the Markov property only holds as long as the simulation and the horizon end before midnight.
-Also, as the demand is rounded and clamped, the exact value cannot always be determined from the previous state so that the next state.
-For full Markovian, the observation would have to contain the current residual demand itself, that is used by the workload model and updated sequentially.
+Additionally, as the demand is rounded and clamped, the exact value cannot always be determined from the previous state so that the next state depends on more (hidden) information than just the previous state.
+
+For full Markovian, the observation would have to contain the current residual demand $R_t$ itself, that is used by the workload model and updated sequentially.
 
 \subsection{Modelling Assumptions}
-Firstly, the chosen action space very limited: In contrast to reality, we can only start or remove one server at a time step.
-While the start-up takes $K$ time steps, the shutdown is assumed to be instant.
+Firstly, the chosen action space is very limited: Different from reality, we cannot start or remove an arbitrary amount of servers at a time step, but only one.
+Also, while the start-up takes $K$ time steps, the shutdown is assumed to be instant.
 This is connected to the fact that the processing of arrivals is instantaneous and disregards any logical order.
-The arrivals are only treated as an abstract figure instead of individual, potentially heterogeneous tasks with different (computational) requirements and logical interdependences among each other.
+Moreover, the arrivals are only treated as an abstract figure instead of individual, potentially heterogeneous tasks with different (computational) requirements and logical interdependences among each other.
 
 Further significant assumptions are made for the workload model.
 How good the controller performs in a real-world scenario, depends on the adequacy of the model and the insights the DQN can gain from simulated days.
 
-First of all, the workload is only modeled for an isolted day.
-Longer-term variations and patterns, e.g. depending on the week day or season, that may appear in reality and affect the anticipation, are not reflected.
+First of all, the workload is only modeled for an isolated day.
+Inter-day dependencies as well as longer-term variations and patterns, e.g. depending on the week day or season, that may appear in reality and affect the anticipation, are not reflected.
 
 Next, the subdivision into the three peak times of the day, morning, midday and evening, is comprehensible but still might not be a universal assumption.
 Same holds for choosing a mixture model of Gaussian peak functions to model the expected arrivals.
-An interesting modelling assumption is the constant baseline of 125 arrivals for the expected arrivals.
-This prevents the expected arrivals from being equal to 0.
+An interesting modelling assumption is the constant baseline of 125 arrivals, always added to the expected arrivals.
+This prevents the expected arrivals from ever being equal to 0.
 Therefore, it encourages that there is always a certain demand and that there are practically no lean periods.
 
 In general, a controller is always tailored to the specific environment configuration.
-Hyperparameters, such as the maximum number of serverds and the maximum queue capacity are fixed.
+Hyperparameters such as the maximum number of servers and the maximum queue capacity are kept fixed.
 As a result, the model does not consider changes to the infrastructure and requires reconfigurating or re-training the agent.
 
 
