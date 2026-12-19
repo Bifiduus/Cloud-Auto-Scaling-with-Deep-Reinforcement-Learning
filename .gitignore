@@ -35,8 +35,6 @@ __MACOSX/
 *.nav
 *.snm
 
-report/main.pdf
-
 
 cloud_autoscaling/*.csv
 

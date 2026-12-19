@@ -81,309 +81,161 @@
 
 \maketitle
 
-\tableofcontents
-\newpage
-
 
 % ==================================================
 \section{Understand the system and establish baselines}
 % ==================================================
 
+\subsection{Dynamics of server startup and scale-down}
+We ran the supplied environment tests and inspected both operations step by step.
+A server ordered at step $t$ first stays pending, at a reduced cost, and can only
+process requests from step $t+2$, i.e.\ 10 minutes later. In contrast, a
+scale-down is immediate: the capacity is already reduced when the requests of the
+same step are processed. Adding capacity must therefore be anticipated, while
+removing it does not. Only active servers can be removed, not pending ones, and
+actions that would exceed the limits (1 to 8 servers) have no effect.
+
 \subsection{MDP formalization}
-We model the problem with the MDP $\mathcal{M} = \left(\mathcal{S}, \mathcal{A}, P, R, \gamma \right)$.
-At time step $t$, the state $s_t \in \mathcal{S}$ is defined by
+\label{sec:mdp}
+We model the problem with the MDP $\mathcal{M} = (\mathcal{S}, \mathcal{A}, P, \R, \gamma)$.
+
+\paragraph{State and actions.}
+At time step $t$, the state is
 \begin{equation*}
-    s_t = \left(
-        n_t, q_t, d_t, d_{t-1},
-        \sin(\theta_t), \cos(\theta_t),
-        p_{1,t}, \ldots, p_{K,t}
-    \right)
+    s_t = \left(n_t, q_t, d_t, d_{t-1}, \sin(\theta_t), \cos(\theta_t), p_{1,t}, \ldots, p_{K,t}\right)
 \end{equation*}
-where the individual components are as follows:
 \begin{table}[H]
     \centering
+    \small
     \begin{tabular}{ll}
-        \hline
-        \textbf{Component} & \textbf{Description} \\
-        \hline
-        $n_t$ & Normalized number of active servers. \\
-        $q_t$ & Normalized queue length. \\
-        $d_t$ & Normalized current demand. \\
-        $d_{t-1}$ & Normalized previous demand. \\
-        $\sin(\theta_t), \cos(\theta_t)$ & Periodic encoding of the time of day. \\
-        $p_{k,t}$ & Normalized number of pending servers with $k$ steps remaining. \\
-        \hline
-    \end{tabular}
-    \caption{Components of the state representation.}
-    \label{tab:state_components}
-\end{table}
-While the lowercase variables denote the normalised values, we introduce the following auxiliary, uppercase variables to represent the actual counts
-\begin{align*}
-    N_t & = n_t \cdot N_{\max} \\
-    Q_t & = q_t \cdot Q_{\max} \\
-    D_t & = d_t \cdot D_{\max} = d_t \cdot N_{\max} \cdot C_{\server}
-\end{align*}
-where $N_{\max}$ denotes the maximum number of servers available to our application, $Q_{\max}$ the maximum queue capacity, and $D_{\max}$ the maximum number of requests that can be processed by all available servers during one time step. 
-The latter is therefore given by the maximum number of servers $N_{\max}$ and the processing capacity of one server per time step $C_{server}$, resulting in $D_{\max} = N_{\max} \cdot C_{\server}$.
-$K \in\mathbb{N}$ is the number of time steps required to start up a new server.
-All of these constants are hyperparameters to our problem and are configured beforehand.
-
-The action space is given by $\mathcal{A} = \{0,1,2\}$ with the following semantics
-\begin{table}[H]
-    \centering
-    \begin{tabular}{ll}
-        \hline
-        \textbf{Action code} & \textbf{Description} \\
-        \hline
-        0 & Remove one active server \\
-        1 & Hold \\
-        2 & Start one server \\
-        \hline
-    \end{tabular}
-    \caption{Semantics of the action codes.}
-    \label{tab:action_codes}
-\end{table}
-
-Next, we can formalize the transition mechanisms. Starting from a state $s_t \in \mathcal{S}$, by performing an action $a_t \in \mathcal{A}$, we can describe the next state $s_{t+1}$ or rather its conditional probability distribution $P(s_{t+1}|s_t,a_t)$.
-The transition itself consists of three mechanisms that contribute to the resulting next state.
-
-Firstly, there are the action-dependent updates. The number of active servers and pending servers changes according to the selected action and the deterministic startup process.
-It starts by decreasing the remaining steps for each pending server.
-This means that we get
-\begin{equation*}
-    p_{k-1,t+1} = p_{k,t}\text{,}\quad k\in {2, \ldots K} \\
-\end{equation*}
-which simply shifts the normalized number of pending servers by one to the next lower count of remaining steps.
-
-The pending servers $p_{1,t}$, which previously only needed one more time step, are now added to the active servers from the previous step, resulting in
-\begin{equation*}
-    n_{t+1} = n_t + p_{1,t} - \begin{cases}
-        1 / N_{\max}\text{,}\quad \text{if} \quad a_t=0 \\
-        0\text{,}\quad \text{otherwise} 
-    \end{cases}
-\end{equation*}
-
-In addition to that, we subtract one active server if $a_t=0$  or add one pending server with the full $K$ steps remaining to the pending server list if $a_t = 2$ (and both are valid actions).
-This yields
-\begin{equation*}
-    p_{K,t+1} = \begin{cases}
-        1 / N_{\max}\text{,}\quad \text{if} \quad a_t=2 \\
-        0\text{,}\quad \text{otherwise} 
-    \end{cases}
-\end{equation*}
-
-Secondly, fixed, rule-based system dynamics evolve the queue according to the incoming demand and the current server capacity.
-Therefore, $q_{t+1}$ only depends on $n_{t+1}$, $q_t$ and $d_{t+1}$.
-The updates are implemented as follows
-\begin{equation*}
-    \begin{split}
-        C_{t+1} &= N_{t+1} \cdot C_{\server} \\
-        A_{t+1} &= Q_t + D_{t+1} \\
-        S_{t+1} &= \min\left(A_{t+1}, C_{t+1}\right) \\
-        L_{t+1} &= \max\left(0, A_{t+1} - C_{t+1} - Q_{\max}\right) \\
-        Q_{t+1} &= \min\left(A_{t+1} - S_{t+1}, Q_{\max}\right) \\
-        q_{t+1} &= Q_{t+1} / Q_{\max}
-    \end{split}
-\end{equation*}
-where the auxiliary variables indicate the following: $C_{t+1}$ the absolute capacities given the number of active servers, $A_{t+1}$ the number of available requests to process (including arrivals as well as queued requests). 
-Based on these two, $S_{t+1}$ denotes the number of requests that can be served.
-If there is an overflow, they are added to the queue up to the maximum queue length.
-Requests that could not be processed by the active servers and neither fit into the queue are dropped, which is represented by $L_{t+1}$.
-
-The time is simply forwarded by one step and can be calculated from the current state.
-Given the fixed horizon $T$, the phase is calculated as
-\begin{align*}
-    \theta_t &= 2\pi \frac{t\bmod T}{T}\\
-    & = 2\pi \frac{i}{T}\text{,} \qquad i=(t\bmod T) \in \{0, \ldots, T-1\}
-\end{align*}
-which means that each time step, it advances by
-\begin{equation*}
-    \Delta\theta = \frac{2\pi}{T}
-\end{equation*}
-until it wraps around to $0$ when the next increment would reach $2\pi$.
-This cyclic encoding allows us to compute the next phase directly from the current phase by
-\begin{equation*}
-    \theta_{t+1} = \begin{cases}
-        \theta_t + \Delta\theta\text{,} \quad \text{if} \quad \theta_t < 2\pi - \Delta\theta \\
-        0\text{,} \quad \text{otherwise}
-    \end{cases}
-\end{equation*}
-To recover the phase $\theta_t$ from the sinus and cosinus encodings, $\atanTwo$ gives us the solution as follows
-\begin{equation*}
-    \theta_t = \atanTwo\left(\sin(\theta_t), \cos(\theta_t)\right)
-\end{equation*}
-However, this solution is only unique if we assume that $t$ never exceeds $T$, i.e. that we stop our simulation when reaching our fixed horizon.
-For the next state, we simply use the sinus and cosinus encodings of the advanced the phase.
-
-Lastly, we describe the mechanism to generate the new demand $d_{t+1}$ based on a workload model, while evidently, the current demand from the current state becomes the previous demand for the next state.
-This model has a deterministic as well as a stochastic component and is additionally configured by the pre-selected scenario.
-Firstly, there is the deterministic computation of the expected arrivals for a given time step $t$, because our model accounts for the varying demands across differnt times of the day.
-While the phase $\theta_t$ determined the position within the episode, the actual time of day (in hours) in the environment is represented by
-\begin{equation*}
-    h_{t} = 24 \frac{t\bmod T_{\textday}}{T_{\textday}}\\
-\end{equation*}
-where $T_{\textday}\in{\mathbb{N}}$ is the number of steps per day, i.e. the full 24h-day is divided into $T_{day}$ simulated hours.
-For the workload, the model considers three peaks, during morning, midday and evening, which each are modeled by a Gaussian function $G_i(h_t) = A_i\cdot\exp\left(-\frac{(h_t - c_i)^2}{2\sigma_i^2}\right)$ with the following fixed, but scenario-dependent parametrization:
-\begin{table}[H]
-    \centering
-    \caption{Hyperparameters of the Gaussian workload peaks}
-    \label{tab:workload_peaks}
-    \begin{tabular}{llccc}
         \toprule
-        \textbf{Peak} & \textbf{i} & \textbf{Amplitude $A_i$} & \textbf{Centre $c_i$ (h)} & \textbf{Width $\sigma_i$ (h)} \\
+        \textbf{Component} & \textbf{Description (normalized values)} \\
         \midrule
-        Morning & 0 & 120 & 9 & 1.6 \\
-        Midday & 1 & 170 & 13 & 2.1 \\
-        Evening & 2 & 545 & 18 (20*) & 0.48 \\
+        $n_t$, $q_t$ & Number of active servers, queue length. \\
+        $d_t$, $d_{t-1}$ & Current and previous demands. \\
+        $\sin(\theta_t), \cos(\theta_t)$ & Periodic encoding of the time of day. \\
+        $p_{k,t}$ & Number of pending servers with $k$ steps remaining. \\
         \bottomrule
     \end{tabular}
-    \begin{flushleft}
-        \footnotesize *The evening peak is shifted to 20:00 in the \texttt{shifted\_peak} scenario.
-    \end{flushleft}
+    \caption{Components of the state.}
+    \label{tab:state_components}
 \end{table}
-The expected arrivals $\lambda_{t+1}$ are obtained by adding the three Gaussian peaks to a constant baseline of $125$ arrivals per time step:
+Uppercase letters denote the actual counts:
+$N_t = n_t N_{\max}$, $Q_t = q_t Q_{\max}$ and $D_t = d_t D_{\max}$, with
+$N_{\max} = 8$ servers, $Q_{\max} = 350$ requests, a capacity of $C_{\server} = 100$
+requests per server and step, $D_{\max} = N_{\max} C_{\server}$ and a startup
+delay of $K = 2$ steps. The action space is $\mathcal{A} = \{0, 1, 2\}$: remove one
+active server, hold, or start one server.
+
+\paragraph{Servers and queue.}
+These transitions are deterministic. Pending servers first advance by one step, and
+those with one step remaining become active. Then the action is applied, if it is
+valid: it removes an active server, or adds a pending one with $K$ steps remaining.
+\begin{align*}
+    p_{k-1,t+1} &= p_{k,t} \quad (2 \leq k \leq K), \qquad
+    p_{K,t+1} = \begin{cases} 1/N_{\max} & \text{if } a_t = 2 \\ 0 & \text{otherwise} \end{cases} \\
+    n_{t+1} &= n_t + p_{1,t} - \begin{cases} 1/N_{\max} & \text{if } a_t = 0 \\ 0 & \text{otherwise} \end{cases}
+\end{align*}
+The active servers then process the queue and the current demand $D_t$, which is
+already observed in $s_t$. The requests that exceed the capacity wait in the queue, and
+those that exceed the queue limit are dropped ($L_{t+1}$). With $A_{t+1}$ the requests
+to process and $C_{t+1}$ the available capacity:
+\begin{align*}
+    A_{t+1} &= Q_t + D_t, & C_{t+1} &= N_{t+1} C_{\server} \\
+    Q_{t+1} &= \min\left(\max(0, A_{t+1} - C_{t+1}), Q_{\max}\right), &
+    L_{t+1} &= \max\left(0, A_{t+1} - C_{t+1} - Q_{\max}\right)
+\end{align*}
+
+\paragraph{Time and demand.}
+An episode lasts one day, i.e.\ $T = 288$ steps. The phase and the hour are
 \begin{equation*}
-    \lambda_{t+1} = 125 + \sum_{i=0}^2 G_i(h_{t+1})
+    \theta_t = 2\pi\,\frac{t \bmod T}{T}, \qquad
+    h_t = 24\,\frac{t \bmod T}{T}, \qquad
+    \theta_{t+1} = \left(\theta_t + \frac{2\pi}{T}\right) \bmod 2\pi
 \end{equation*}
-The actual demand is eventually computed by adding a residual $R_t$ to the expected arrivals:
-\begin{equation*}
-    D_{t+1} = \max\left(0, \mathrm{round}(\lambda_{{t+1}} + R_{t+1})\right)
-\end{equation*}
-This residual however depends on the the previous residual:
-\begin{equation*}
-    R_{t+1} = 0.78 R_{t} + \varepsilon_{t+1}\text{,} \quad \varepsilon_{t+1} \sim \mathcal{N}(0, \sigma_\varepsilon^2)
-\end{equation*}
-where the noise parameter depends on the scenario:
-\begin{equation*}
-    \sigma_\varepsilon = \begin{cases}
-        42\text{,} \quad \text{if scenario is } \texttt{volatile}\\
-        17\text{,} \quad \text{otherwise}
-    \end{cases}
-\end{equation*}
-We can estimate the previous residual from the previous demand by:
-\begin{equation*}
-    \begin{split}
-        R_t &\approx D_t - \lambda_{t} \\
-            &= d_t \cdot D_{\max} - \lambda_{t} \\
-    \end{split}
-\end{equation*}
-For this, we have to deduce the previous time of day $h_t$ from the given time encodings. 
-We already showed how to extract $\theta_t$ from the periodic encodings.
-To get from $\theta_t$ to a unique $t$, we have to assume that in our simulation, $t$ never exceeds $T_\textday$, i.e. that we always terminate before wrapping around at midnight.
-If this is given, we can compute
-\begin{equation*}
-    t = T \frac{\theta_t}{2\pi}
-\end{equation*}
-and thereby calculate $h_t$ and $\lambda_t$, which in return yields us $R_t$ and $R_{t+1}$.
+The expected demand $\lambda_t$ only depends on the hour: it is the sum of a constant
+and of three Gaussian peaks (morning, midday and evening). The actual demand adds a
+residual $R_t$, which is correlated over time:
+\begin{align*}
+    \lambda_t &= 125 + \sum_{i=0}^{2} A_i \exp\left(-\frac{(h_t - c_i)^2}{2\sigma_i^2}\right) \\
+    R_{t+1} &= 0.78\,R_t + \varepsilon_{t+1}, \qquad
+    \varepsilon_{t+1} \sim \mathcal{N}(0, \sigma_\varepsilon^2) \\
+    D_{t+1} &= \max\left(0, \mathrm{round}(\lambda_{t+1} + R_{t+1})\right)
+\end{align*}
+The amplitude $A_i$, the centre $c_i$ and the width $\sigma_i$ (both in hours) are $(120, 9, 1.6)$, $(170, 13, 2.1)$ and
+$(545, 18, 0.48)$. The evening peak moves to $c_2 = 20$ in \texttt{shifted\_peak}.
+The standard deviation $\sigma_\varepsilon$ of the noise is $42$ in \texttt{volatile} and $17$ otherwise.
 
-All in all, we can therefore determine $D_{t+1}$ up to deviations due to the rounding and max operations.
-In the end, we get the new normalized demand by
-\begin{equation*}
-    d_{t+1} = D_{t+1} / D_{\max}
-\end{equation*}
+\paragraph{From the state to the next demand.}
+$R_t$ is not part of the state. However, if the scenario is known, it can be recovered
+from it in three steps:
+\begin{align*}
+    \theta_t &= \atanTwo\left(\sin(\theta_t), \cos(\theta_t)\right) \bmod 2\pi
+    && \text{(the time encoding gives the phase)} \\
+    h_t &= 24\,\frac{\theta_t}{2\pi}
+    && \text{(the phase gives the hour, hence } \lambda_t \text{)} \\
+    R_t &\approx D_t - \lambda_t = d_t D_{\max} - \lambda_t
+    && \text{(demand equation written at time } t \text{)}
+\end{align*}
+The last step holds up to rounding, and as long as the demand is not clamped at zero.
+The current state therefore determines the probability distribution of $R_{t+1}$, and
+thus of $D_{t+1}$ and of $d_{t+1} = D_{t+1}/D_{\max}$. Their exact values remain unknown
+because of the noise $\varepsilon_{t+1}$. The previous demand $d_{t-1}$ is almost
+redundant here: $d_t$ is simply copied into the next state.
 
-After the transition mechanisms, we conclude the MDP formalization with the reward function $\R: S \times A \times S \rightarrow \mathbb{R}$.
-It accumulates weighted penalties and costs according to the number of active and pending servers, the queue congestion, whether the action causes server switch and the the number of dropped requests:
-\begin{equation*}
-    \begin{aligned}
-        \R\left(s_t, a_t, s_{t+1}\right) = -\Bigg(
-        &C_{\mathrm{running}} \cdot N_{t+1} \\
-        &+ C_{\mathrm{pending}} \cdot N_{\max}
-            \cdot \sum_{k=1}^{K} p_{k,t+1} \\
-        &+ C_{\mathrm{congestion}} \cdot \frac{Q_{t+1}}{100} \\
-        &+ C_{\mathrm{switch}} \cdot
-        \begin{cases}
-            1, & \text{if } a_t = 0 \lor a_t = 2, \\
-            0, & \text{if } a_t = 1
-        \end{cases} \\
-        &+ C_{\mathrm{drop}} \cdot L_{t+1}
-    \Bigg)
-    \end{aligned}
-\end{equation*}
-where the penalty or cost factors $C_{\{\mathrm{running}, \mathrm{pending}, \mathrm{congestion}, \mathrm{switch}, \mathrm{drop}\}} \in \mathbb{R}$ are constant hyperparameters.
-For the other values, it has been shown above how to calculate them given the current or next state respectively.
+\paragraph{Reward and discount factor.}
+The reward is the opposite of the costs and penalties of the step:
+\begin{align*}
+    \R(s_t, a_t, s_{t+1}) = -\Big(&C_{\mathrm{running}}\,N_{t+1}
+    + C_{\mathrm{pending}}\,N_{\max} \textstyle\sum_{k=1}^{K} p_{k,t+1}
+    + C_{\mathrm{congestion}}\,Q_{t+1}/100 \\
+    &+ C_{\mathrm{drop}}\,L_{t+1}/100
+    + C_{\mathrm{switch}} \cdot \mathbf{1}_{\text{valid switch}}\Big)
+\end{align*}
+with the supplied weights $C_{\mathrm{running}} = 0.06$, $C_{\mathrm{pending}} = 0.02$,
+$C_{\mathrm{congestion}} = 0.12$, $C_{\mathrm{drop}} = 2.5$ and
+$C_{\mathrm{switch}} = 0.04$. We use $\gamma = 0.99$, i.e.\ an effective horizon
+$1/(1-\gamma)$ of about 100 steps (8 hours). This is much longer than the startup
+delay, so the agent can take into account that a server paid now avoids a queue later.
 
-\subsection{Markov Property}
-As already explained in the previous section, the Markov property only holds as long as the simulation and the horizon end before midnight.
-Additionally, as the demand is rounded and clamped, the exact value cannot always be determined from the previous state so that the next state depends on more (hidden) information than just the previous state.
+\subsection{Markov property and modelling assumptions}
+\label{sec:markov}
+The Markov property does not require that the next state can be computed exactly, but
+that the current state determines its probability distribution. It thus depends on
+whether $R_t$ can be recovered. On \texttt{daily} and \texttt{shifted\_peak}, the
+demand never reached zero in 300 simulated days, so the observation is Markovian in
+practice. On \texttt{volatile}, the demand is zero in about $1.3\%$ of the steps:
+$R_t$ is then only partially known, and the observation is only approximately
+Markovian. If the scenario is unknown, the observation is not Markovian, because it
+can precede a peak at 18:00 or at 20:00.
 
-For full Markovian, the observation would have to contain the current residual demand $R_t$ itself, that is used by the workload model and updated sequentially.
+The model also simplifies reality. Only one server can be started or removed per step,
+and a shutdown is instantaneous. Requests are identical and independent, whereas real
+tasks have different requirements. Each day is isolated, without weekly or seasonal
+patterns, and always has the same three peaks and a constant baseline, so there are
+practically no lean periods. Finally, the limits of the infrastructure are fixed:
+changing them would require training the agent again.
 
-\subsection{Modelling Assumptions}
-Firstly, the chosen action space is very limited: Different from reality, we cannot start or remove an arbitrary amount of servers at a time step, but only one.
-Also, while the start-up takes $K$ time steps, the shutdown is assumed to be instant.
-This is connected to the fact that the processing of arrivals is instantaneous and disregards any logical order.
-Moreover, the arrivals are only treated as an abstract figure instead of individual, potentially heterogeneous tasks with different (computational) requirements and logical interdependences among each other.
+\subsection{Baselines}
+We evaluate three non-learning policies on the profiles \texttt{daily},
+\texttt{volatile} and \texttt{shifted\_peak}, over 10 episodes with the same workload
+seeds for all policies. \texttt{fixed5} keeps five active servers, and
+\texttt{threshold} is the supplied reactive controller.
 
-Further significant assumptions are made for the workload model.
-How good the controller performs in a real-world scenario, depends on the adequacy of the model and the insights the DQN can gain from simulated days.
-
-First of all, the workload is only modeled for an isolated day.
-Inter-day dependencies as well as longer-term variations and patterns, e.g. depending on the week day or season, that may appear in reality and affect the anticipation, are not reflected.
-
-Next, the subdivision into the three peak times of the day, morning, midday and evening, is comprehensible but still might not be a universal assumption.
-Same holds for choosing a mixture model of Gaussian peak functions to model the expected arrivals.
-An interesting modelling assumption is the constant baseline of 125 arrivals, always added to the expected arrivals.
-This prevents the expected arrivals from ever being equal to 0.
-Therefore, it encourages that there is always a certain demand and that there are practically no lean periods.
-
-In general, a controller is always tailored to the specific environment configuration.
-Hyperparameters such as the maximum number of servers and the maximum queue capacity are kept fixed.
-As a result, the model does not consider changes to the infrastructure and requires reconfigurating or re-training the agent.
-
-
-% ==================================================
-\subsection{Evaluation of fixed-capacity and reactive-threshold policies}
-% ==================================================
-
-We evaluate the two supplied non-learning policies using three workload
-profiles: \texttt{daily}, \texttt{volatile} and \texttt{shifted\_peak}.
-For each profile, the policies are evaluated over 10 episodes using common
-random seeds. This paired evaluation makes the comparison more reliable,
-since each policy is exposed to the same set of episode seeds.
-
-The first policy, \texttt{fixed5}, maintains a fixed capacity of five active
-servers. It provides a simple reference point, but it cannot adapt its
-capacity to changes in demand. The second policy, \texttt{threshold}, is the
-provided reactive-threshold controller. Unlike the fixed policy, it adjusts
-the number of servers according to the observed system conditions.
-
-We also implement a stronger non-learning baseline, named
-\texttt{personal}. It uses a three-observation moving average of the total
-observed demand, defined as incoming arrivals plus the current queue length.
-It applies two distinct thresholds to avoid reacting identically to demand
-increases and decreases:
-\begin{itemize}
-    \item \textbf{Scale-up.} A new server is requested when the moving average
-    exceeds the upper threshold times the available capacity. Available
-    capacity accounts for both active and pending servers. Consequently, the
-    controller does not request additional servers when enough capacity is
-    already starting up.
-    \item \textbf{Scale-down.} An active server is removed when the moving
-    average falls below the lower threshold times the capacity of the active
-    servers, provided that the minimum server constraint is respected.
-\end{itemize}
-If neither condition is met, the controller keeps the current configuration.
-The use of separate upper and lower thresholds introduces hysteresis, while
-the moving average reduces sensitivity to short-lived demand fluctuations.
-Taking pending servers into account when scaling up also avoids redundant
-server-start requests. This policy therefore combines a simple traffic-trend
-smoother, hysteresis and pending-server awareness, without using learning.
-
-We tuned the two thresholds for each profile with a grid search over 108 pairs.
-The pair with the best mean reward on five validation seeds is kept; the
-evaluation seeds are not used for this choice. The selected (upper, lower)
-thresholds are $(1.0, 0.65)$ on \texttt{daily}, $(0.8, 0.6)$ on
-\texttt{volatile} and $(1.1, 0.65)$ on \texttt{shifted\_peak}. The
-\texttt{threshold} controller keeps its supplied values, $(0.8, 0.35)$.
+Our stronger baseline, \texttt{personal}, uses the moving average over three steps of
+the demand plus the queue. It starts a server when this average exceeds an upper
+threshold times the capacity of the active and pending servers, which avoids redundant
+requests, and removes one when it falls below a lower threshold times the active
+capacity. The two thresholds introduce hysteresis, and the average reduces the
+sensitivity to short fluctuations. We tuned them for each profile with a grid search
+over 108 pairs, on five validation seeds that are not used for the evaluation. The
+selected (upper, lower) pairs are $(1.0, 0.65)$ on \texttt{daily}, $(0.8, 0.6)$ on
+\texttt{volatile} and $(1.1, 0.65)$ on \texttt{shifted\_peak}. \texttt{threshold} keeps
+its supplied values, $(0.8, 0.35)$.
 
 \subsection{Reward and operational metrics}
-% ==================================================
-
-A higher reward alone does not necessarily indicate a better autoscaling
-policy, since it aggregates several objectives. We therefore also report
-the raw operational metrics: server cost, drop rate and number of
-configuration switches.
+A higher reward can hide unacceptable costs or losses, so Table~\ref{tab:results} also
+reports the cost, the drop rate and the number of configuration switches.
 
 \begin{table}[H]
     \centering
@@ -398,205 +250,22 @@ configuration switches.
         & threshold &
         $-67.72 \ (2.20)$ & $67.68 \ (2.22)$ & $0.00000 \ (0.00000)$ & $29.70 \ (5.00)$ \\
         & personal &
-        $\mathbf{-54.19} \ (1.80)$ & $\mathbf{48.00} \ (1.04)$ & $0.00082 \ (0.00098)$ & $57.00 \ (4.17)$ \\
+        $-54.19 \ (1.80)$ & $\mathbf{48.00} \ (1.04)$ & $0.00082 \ (0.00098)$ & $57.00 \ (4.17)$ \\
+        & DQN &
+        $\mathbf{-52.04} \ (0.71)$ & $50.07 \ (1.52)$ & $0.00000 \ (0.00000)$ & $48.27 \ (24.81)$ \\
         \midrule
         volatile & fixed5 &
         $-111.06 \ (8.40)$ & $86.26 \ (0.00)$ & $0.01356 \ (0.00554)$ & $2.00 \ (0.00)$ \\
         & threshold &
         $-73.19 \ (2.86)$ & $71.97 \ (3.00)$ & $0.00000 \ (0.00000)$ & $83.30 \ (7.03)$ \\
         & personal &
-        $\mathbf{-61.96} \ (3.20)$ & $\mathbf{57.04} \ (2.15)$ & $0.00025 \ (0.00075)$ & $103.40 \ (5.77)$ \\
-        \midrule
-        shifted\_peak & fixed5 &
-        $-110.60 \ (7.32)$ & $86.26 \ (0.00)$ & $0.01333 \ (0.00441)$ & $2.00 \ (0.00)$ \\
-        & threshold &
-        $-69.48 \ (3.59)$ & $69.45 \ (3.59)$ & $0.00000 \ (0.00000)$ & $28.60 \ (6.64)$ \\
-        & personal &
-        $\mathbf{-55.15} \ (2.55)$ & $\mathbf{47.06} \ (1.40)$ & $0.00165 \ (0.00173)$ & $47.50 \ (6.33)$ \\
-        \bottomrule
-    \end{tabular}
-    \caption{Evaluation of the non-learning policies: mean (standard
-    deviation) over 10 episodes per workload profile. Best reward and cost
-    in bold.}
-    \label{tab:baselines}
-\end{table}
-
-As shown in Table~\ref{tab:baselines}, \texttt{fixed5} has by far the worst
-reward and cost, and it drops more than $1\%$ of the requests on every
-profile. Its two switches per episode are not a sign of better control:
-they only reflect a capacity that never adapts to demand.
-
-The \texttt{personal} controller obtains a much better mean reward than
-\texttt{threshold} on the three profiles, with a lower mean cost: about $29\%$
-less on \texttt{daily}, $21\%$ on \texttt{volatile} and $32\%$ on
-\texttt{shifted\_peak}. Its tuned thresholds keep less spare capacity.
-
-This gain has two drawbacks. First, \texttt{personal} changes its configuration
-more often, for example $57.00$ switches against $29.70$ on \texttt{daily}.
-Second, it drops a few requests: $0.08\%$ on \texttt{daily}, $0.03\%$ on
-\texttt{volatile} and $0.17\%$ on \texttt{shifted\_peak}, whereas
-\texttt{threshold} drops none. These losses remain about 8 to 50 times smaller
-than those of \texttt{fixed5}, but whether they are acceptable depends on the
-application. With this reservation, \texttt{personal} is the best non-learning
-policy we tested, and it fulfills its role as the stronger baseline.
-
-% ==================================================
-\section{Deep Q-Learning}
-% ==================================================
-
-\subsection{Implementation of the DQN}
-% --------------------------------------------------
-The agent is implemented in PyTorch in \texttt{agents/dqn.py}. The Q-network
-(\texttt{networks.py}) is a multilayer perceptron with two hidden layers of
-128 units and ReLU activations. It takes the 8-dimensional observation as
-input and outputs one Q-value for each of the three actions. Two components
-stabilize the learning:
-\begin{itemize}
-    \item \textbf{Experience replay} (\texttt{replay\_buffers.py}): transitions
-    are stored in a buffer of capacity $50\,000$ and sampled uniformly, which
-    reduces the correlation between the samples of a minibatch.
-    \item \textbf{Target network}: a separate copy of the Q-network computes
-    the TD targets, so that they do not change at every update.
-\end{itemize}
-
-% --------------------------------------------------
-\subsection{Training procedure}
-% --------------------------------------------------
-Actions are selected with an $\varepsilon$-greedy policy. Starting from
-$\varepsilon = 1$, we multiply $\varepsilon$ by $0.963$ after each day, down to
-a minimum of $0.05$, which is reached around day 80 out of 100.
-
-As soon as the buffer contains 32 transitions, each environment step is
-followed by one update on a minibatch of 32 transitions. We minimize the Huber
-loss between the predicted Q-values and the TD targets, with RMSprop, a
-learning rate of $2.5 \cdot 10^{-4}$ and $\gamma = 0.99$. The target network is
-synchronized with the Q-network every 50 updates.
-
-After training, we save the two networks, the optimizer, the replay buffer and
-the states of the random generators. A trained agent can therefore be reloaded
-and evaluated without training it again.
-
-% --------------------------------------------------
-\subsection{Termination versus truncation}
-% --------------------------------------------------
-Looking at the code, we noticed that \texttt{terminated} is always set
-to \texttt{False}. This is consistent with the MDP of the project, which
-has no terminal state: the system keeps running indefinitely. The only
-way an episode ends is through \texttt{truncated}, which is triggered
-once a full simulated day has elapsed, i.e.\ after $T = 288$ steps.
-
-This distinction matters for the TD target. With $\gamma$ the discount
-factor and $\theta^-$ the parameters of the target network, it reads
-\begin{equation*}
-    y_t = r_t + \gamma \, (1 - \mathtt{terminated}_t)
-    \max_{a'} Q_{\theta^-}(s_{t+1}, a').
-\end{equation*}
-Since \texttt{terminated} is always \texttt{False}, we always bootstrap
-from the value of the next state, including at the last step of a day.
-This is the correct behaviour here, because the end of a day is only a
-time limit imposed by the simulation and not a property of the
-environment: the next state (the beginning of the following day) is
-well defined, and the cyclic time encoding in the state
-($\sin\theta_t, \cos\theta_t$) lets the agent recognise it.
-
-Conversely, treating the end of the day as a terminal state would set
-the target to $y_t = r_t$ at the last step. The agent would then learn
-that nothing of value follows the end of a day, even though the load
-and the servers are still active, and may adopt undesired behaviour at
-the end of the episode (e.g.\ neglecting the queue or the pending
-servers). Moreover, such a terminal state would not be natural, as it
-would have to be defined artificially at a given time of the day.
-For these reasons, \texttt{terminated} is kept at \texttt{False} in the
-environment, and the episode boundary is only handled through
-\texttt{truncated}.
-
-% --------------------------------------------------
-\subsection{Training metrics and greedy evaluation}
-\label{sec:training_metrics}
-% --------------------------------------------------
-For each training day, \texttt{train.py} records the cumulative reward, the
-server cost, the drop rate (dropped requests divided by arrived requests),
-the number of scaling operations and the mean loss. Only valid operations
-are counted: for instance, asking for a new server when the maximum is
-already reached has no effect on the system.
-
-These training metrics describe the $\varepsilon$-greedy behaviour, so they
-include the effect of random actions. To measure what the agent has really
-learned, we also evaluate the current policy greedily ($\varepsilon = 0$)
-every 5 days, without storing transitions or updating the network. We made
-the following choices:
-\begin{itemize}
-    \item \textbf{Separate seeds.} This validation uses five fixed workload
-    seeds per profile, different from the training seeds and from the final
-    evaluation seeds. The same workloads are used each time, so the
-    variations of the curve come from the policy and not from the demand.
-    \item \textbf{No side effect on training.} The validation runs in a
-    second environment, and the state of the agent's random generator is
-    saved before and restored after. We checked that the training is
-    identical with and without validation.
-    \item \textbf{Monitoring only.} The validation is not used to stop the
-    training or to select a model: the final evaluation always uses the
-    network obtained on the last day.
-\end{itemize}
-
-The final evaluation, in \texttt{eval.py}, is also greedy. It uses ten other
-seeds per profile, shared by the DQN and all the baselines.
-
-% --------------------------------------------------
-\subsection{Comparison with the non-learning baselines}
-\label{sec:dqn_comparison}
-% --------------------------------------------------
-\paragraph{Protocol.}
-For each profile, we train three independent DQN agents (training seeds 42,
-123 and 456) for 100 days, on that same profile. Each agent is then
-evaluated greedily on the ten evaluation seeds of the profile, which gives
-30 episodes. The baselines are evaluated on the same ten seeds, so all the
-controllers face the same workloads.
-
-\paragraph{Learning curve.}
-Figure~\ref{fig:validation_daily} shows the greedy validation on the daily
-profile. The mean reward of the DQN exceeds that of \texttt{threshold} from
-day 25 and reaches the level of \texttt{personal} around day 60. It then changes
-little and stays close to \texttt{personal}. The number of switches remains much
-less stable, both during training and between training seeds.
-
-\begin{figure}[H]
-    \centering
-    \includegraphics[width=0.7\textwidth]{validation_curves_dqn_mlp_daily.png}
-    \caption{Greedy validation on the daily profile, every 5 days (mean $\pm$
-    standard deviation over three training seeds). Dashed lines: mean of each
-    baseline on the final evaluation seeds, given as a reference.}
-    \label{fig:validation_daily}
-\end{figure}
-
-\paragraph{Results.}
-Table~\ref{tab:dqn_comparison} compares the DQN with the two adaptive
-baselines. The results of \texttt{fixed5}, which is far behind, are given in
-Table~\ref{tab:baselines}.
-
-\begin{table}[H]
-    \centering
-    \small
-    \begin{tabular}{llrrrr}
-        \toprule
-        \textbf{Profile} & \textbf{Policy} & \textbf{Reward} &
-        \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
-        \midrule
-        daily & threshold &
-        $-67.72 \ (2.20)$ & $67.68 \ (2.22)$ & $0.00000 \ (0.00000)$ & $29.70 \ (5.00)$ \\
-        & personal &
-        $-54.19 \ (1.80)$ & $\mathbf{48.00} \ (1.04)$ & $0.00082 \ (0.00098)$ & $57.00 \ (4.17)$ \\
-        & DQN &
-        $\mathbf{-52.04} \ (0.71)$ & $50.07 \ (1.52)$ & $0.00000 \ (0.00000)$ & $48.27 \ (24.81)$ \\
-        \midrule
-        volatile & threshold &
-        $-73.19 \ (2.86)$ & $71.97 \ (3.00)$ & $0.00000 \ (0.00000)$ & $83.30 \ (7.03)$ \\
-        & personal &
         $-61.96 \ (3.20)$ & $\mathbf{57.04} \ (2.15)$ & $0.00025 \ (0.00075)$ & $103.40 \ (5.77)$ \\
         & DQN &
         $\mathbf{-61.08} \ (2.74)$ & $60.03 \ (2.87)$ & $0.00000 \ (0.00000)$ & $76.67 \ (42.51)$ \\
         \midrule
-        shifted\_peak & threshold &
+        shifted\_peak & fixed5 &
+        $-110.60 \ (7.32)$ & $86.26 \ (0.00)$ & $0.01333 \ (0.00441)$ & $2.00 \ (0.00)$ \\
+        & threshold &
         $-69.48 \ (3.59)$ & $69.45 \ (3.59)$ & $0.00000 \ (0.00000)$ & $28.60 \ (6.64)$ \\
         & personal &
         $-55.15 \ (2.55)$ & $\mathbf{47.06} \ (1.40)$ & $0.00165 \ (0.00173)$ & $47.50 \ (6.33)$ \\
@@ -604,135 +273,186 @@ Table~\ref{tab:baselines}.
         $\mathbf{-53.05} \ (1.21)$ & $50.49 \ (3.23)$ & $0.00000 \ (0.00000)$ & $26.53 \ (2.33)$ \\
         \bottomrule
     \end{tabular}
-    \caption{DQN against the adaptive baselines on the same ten evaluation
-    seeds per profile. Baselines: mean (standard deviation) over 10 episodes.
-    DQN: mean over 30 episodes (standard deviation between the three training
-    runs). Best reward and cost in bold.}
-    \label{tab:dqn_comparison}
+    \caption{Evaluation on the same ten seeds per profile. Baselines: mean (standard
+    deviation) over 10 episodes. DQN (discussed in Part~B): mean over 30 episodes
+    (standard deviation between the three training runs). Best reward and cost in
+    bold.}
+    \label{tab:results}
 \end{table}
 
-As shown in Table~\ref{tab:dqn_comparison}, the DQN obtains the best mean
-reward on the three profiles. The gain over \texttt{threshold} is large, between
-$12.1$ and $16.4$ points. Compared with \texttt{personal}, our strongest
-baseline, it is much smaller: about $2.1$ points on \texttt{daily} and
-\texttt{shifted\_peak}, where each of the three training runs has a better mean
-reward than \texttt{personal}, and $0.9$ point on \texttt{volatile}, where this
-is the case for only two runs out of three. On \texttt{volatile}, we therefore
-cannot conclude that the DQN is better.
+\texttt{fixed5} has by far the worst reward and cost, and drops more than $1\%$ of the
+requests: its two switches only reflect a capacity that never adapts.
+\texttt{personal} obtains a much better reward than \texttt{threshold} on the three
+profiles, for a cost $21\%$ to $32\%$ lower. This gain has two drawbacks: it switches
+more often, and it drops a few requests ($0.03\%$ to $0.17\%$), whereas
+\texttt{threshold} drops none. If such losses are acceptable for the application,
+\texttt{personal} is the best non-learning policy we tested.
 
-The two controllers reach these rewards differently. The DQN costs $4\%$ to
-$7\%$ more than \texttt{personal}, but it drops no request in any evaluation
-episode, whereas \texttt{personal} drops some on every profile. The DQN also
-makes fewer switches on average, but this number varies a lot between the
-training runs on \texttt{daily} and \texttt{volatile}, with standard deviations
-of $24.81$ and $42.51$. The three agents therefore reach similar rewards with
-quite different scaling behaviours, which could be a problem in a real system.
-Moreover, each agent is evaluated on the profile it was trained on, so these
-results do not show whether it can adapt to a different workload. This question
-is studied in Part~C.
+% ==================================================
+\section{Deep Q-Learning}
+% ==================================================
+
+\subsection{Implementation and training procedure}
+The Q-network is a multilayer perceptron implemented in PyTorch, with two hidden
+layers of 128 units and ReLU activations. It takes the 8-dimensional observation as
+input and outputs one Q-value per action. Two components stabilize the learning. An
+\textbf{experience replay} buffer of $50\,000$ transitions, sampled uniformly, reduces
+the correlation between the samples of a minibatch. A \textbf{target network},
+synchronized every 50 updates, computes the TD targets, so that they do not change at
+every update.
+
+Actions are $\varepsilon$-greedy: $\varepsilon$ starts at $1$ and is multiplied by
+$0.963$ after each day, down to $0.05$ around day 80 out of 100. Each environment step
+is followed by one update on a minibatch of 32 transitions, with the Huber loss,
+RMSprop and a learning rate of $2.5 \cdot 10^{-4}$. The trained agents are saved and
+can be evaluated again without training.
+
+\subsection{Termination versus truncation}
+In the environment, \texttt{terminated} is always \texttt{False}: the system has no
+terminal state, and an episode only ends through \texttt{truncated}, after one day
+($T = 288$ steps). With $\theta^-$ the parameters of the target network, the TD target
+is
+\begin{equation*}
+    y_t = r_t + \gamma \, (1 - \mathtt{terminated}_t)
+    \max_{a'} Q_{\theta^-}(s_{t+1}, a').
+\end{equation*}
+We therefore always bootstrap, including at the last step of a day. This is correct,
+because the end of the day is a time limit of the simulation and not a property of the
+system: the next state is well defined, and the cyclic time encoding lets the agent
+recognise it. Treating it as a terminal state would teach the agent that nothing
+follows the end of a day, and could lead it to neglect the queue or the pending servers
+in the last steps.
+
+\subsection{Training metrics and greedy evaluation}
+For each training day, we record the reward, the server cost, the drop rate, the number
+of valid switches and the loss. These metrics include the effect of random actions. To
+measure what the agent has really learned, we also evaluate it greedily
+($\varepsilon = 0$) every 5 days, on five fixed validation seeds that differ from the
+training and evaluation seeds. This validation does not change the training, and it is
+not used to select a model: the final evaluation, also greedy, always uses the network
+of the last day, on ten other seeds.
+
+\subsection{Comparison with the non-learning baselines}
+\label{sec:dqn_comparison}
+For each profile, we train three independent agents (seeds 42, 123 and 456) for 100
+days on that profile, and evaluate them on the same ten seeds as the baselines.
+Figure~\ref{fig:validation_daily} shows that on \texttt{daily}, the DQN exceeds
+\texttt{threshold} from day 25 and reaches the level of \texttt{personal} around day 60.
+The number of switches remains much less stable.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{validation_curves_dqn_mlp_daily.png}
+    \caption{Greedy validation on \texttt{daily}, every 5 days (mean $\pm$ standard
+    deviation over three training seeds). Dashed lines: baselines on the evaluation
+    seeds.}
+    \label{fig:validation_daily}
+\end{figure}
+
+In Table~\ref{tab:results}, the DQN obtains the best mean reward on the three profiles.
+The gain over \texttt{threshold} is large ($12.1$ to $16.4$ points). Compared with
+\texttt{personal}, it is much smaller: about $2.1$ points on \texttt{daily} and
+\texttt{shifted\_peak}, where the three runs are all better than \texttt{personal}, and
+$0.9$ point on \texttt{volatile}, where only two runs out of three are, so we cannot
+conclude there.
+
+The advantage on \texttt{daily} is also fragile. With the same code and seeds, small
+floating-point differences between processors make the training runs diverge after a few
+days. On a second computer and with two other processor instruction sets, the mean
+reward was between $-55.10$ and $-54.31$, the level of \texttt{personal}. We therefore
+consider both controllers equivalent on \texttt{daily}. All the results in the tables
+come from a single computer.
+
+The two controllers also behave differently. The DQN costs $4\%$ to $7\%$ more, but it
+drops no request in any evaluation episode, whereas \texttt{personal} drops some on
+every profile. Its number of switches varies a lot between training runs on
+\texttt{daily} and \texttt{volatile}: the agents reach similar rewards with quite
+different scaling behaviours, which could be a problem in a real system.
 
 % ==================================================
 \section{Anticipation and generalization}
 % ==================================================
 
 \subsection{Impact of time cues}
-
-According to \autoref{tab:comparison_time_cues_daily}, stripping off the time-of-day and previous-demand information from the observation does deteriorate the controller performance.
-When evaluating the same controller, that has been trained on the daily scenario, on the \texttt{shifted\_peak} scenario, this is still true for the reward and cost (see \autoref{tab:comparison_time_cues_daily_to_shifted_peak}).
-
-\begin{table}[H]
-    \centering
-    \small
-    \begin{tabular}{lrrrr}
-        \toprule
-        \textbf{Observation} & \textbf{Reward} & \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
-        \midrule
-        full & $\mathbf{-52.04} \ (0.71)$ & $\mathbf{50.07} \ (1.52)$ & $\mathbf{0.00000} \ (0.00000)$ & $\mathbf{48.27} \ (24.81)$ \\
-        reduced & $-63.65 \ (8.21)$ & $61.44 \ (10.33)$ & $\mathbf{0.00000} \ (0.00000)$ & $65.37 \ (33.93)$ \\
-        \bottomrule
-    \end{tabular}
-    \caption{Daily: full vs. reduced. Evaluation results on the daily workload profile.}
-    \label{tab:comparison_time_cues_daily}
-\end{table}
-
-However, we notice that the trade-off between cost and drop rate is handled better by the controller that receives only the reduced cost.
-While its cost is almost the same as for the \texttt{daily} scenario, there is no increase in the drop rate for the \texttt{shifted\_peak} scenario.
-This makes sense as it has no notion of time so that it cannot overfit as easily to certain temporal patterns.
-While the version with the full observation may expect this pattern learned from the daily scenario, the controller with reduced observations does not have this bias and is therefore more robust to shifted peaks.
+We train a second DQN on \texttt{daily} with a reduced observation, without the time of
+day and the previous demand. Both controllers are then evaluated on the three profiles
+without retraining (Table~\ref{tab:time_cues}).
 
 \begin{table}[H]
     \centering
     \small
-    \begin{tabular}{lrrrr}
+    \begin{tabular}{llrrrr}
         \toprule
-        \textbf{Observation} & \textbf{Reward} & \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
+        \textbf{Profile} & \textbf{Observation} & \textbf{Reward} &
+        \textbf{Cost} & \textbf{Drop rate} & \textbf{Switches} \\
         \midrule
-        full & $\mathbf{-57.44} \ (1.97)$ & $\mathbf{49.85} \ (1.15)$ & $0.00179 \ (0.00135)$ & $\mathbf{50.83} \ (24.00)$ \\
-        reduced & $-64.07 \ (7.78)$ & $61.80 \ (10.00)$ & $\mathbf{0.00000} \ (0.00000)$ & $66.57 \ (34.58)$ \\
+        daily & full &
+        $\mathbf{-52.04} \ (0.71)$ & $\mathbf{50.07} \ (1.52)$ & $0.00000 \ (0.00000)$ & $48.27 \ (24.81)$ \\
+        & reduced &
+        $-63.65 \ (8.21)$ & $61.44 \ (10.33)$ & $0.00000 \ (0.00000)$ & $65.37 \ (33.93)$ \\
+        \midrule
+        volatile & full &
+        $\mathbf{-57.81} \ (0.84)$ & $\mathbf{51.44} \ (1.34)$ & $0.00029 \ (0.00021)$ & $80.77 \ (25.78)$ \\
+        & reduced &
+        $-68.67 \ (6.05)$ & $65.07 \ (9.22)$ & $0.00011 \ (0.00015)$ & $109.57 \ (31.69)$ \\
+        \midrule
+        shifted\_peak & full &
+        $\mathbf{-57.44} \ (1.97)$ & $\mathbf{49.85} \ (1.15)$ & $0.00179 \ (0.00135)$ & $50.83 \ (24.00)$ \\
+        & reduced &
+        $-64.07 \ (7.78)$ & $61.80 \ (10.00)$ & $0.00000 \ (0.00000)$ & $66.57 \ (34.58)$ \\
         \bottomrule
     \end{tabular}
-    \caption{Daily to \texttt{shifted\_peak}: full vs. reduced. Evaluation results on the daily workload profile.}
-    \label{tab:comparison_time_cues_daily_to_shifted_peak}
+    \caption{Full and reduced observation, trained on \texttt{daily}: mean over 30
+    episodes (standard deviation between the three training runs).}
+    \label{tab:time_cues}
 \end{table}
+
+The full observation gives a better reward and a lower cost on the three profiles.
+However, the reduced controller is less sensitive to the shifted peak: its results
+hardly change and it drops nothing, whereas the full controller loses $5.4$ points and
+drops $0.18\%$ of the requests. Without any notion of time, the reduced controller
+cannot overfit to the hours of \texttt{daily}, but it pays for this stability with a
+cost about $24\%$ higher. On \texttt{volatile}, the full controller is even slightly
+better than the agents trained on that profile ($-61.08$), but this difference remains
+close to the variability between runs.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.92\textwidth]{trace_dqn_mlp_vs_dqn_mlp_reduced_daily_to_shifted_peak_seed42_3000.png}
-    \caption{One day on \texttt{shifted\_peak} (evaluation seed 3000): full
-    observation (left) and reduced observation (right), both trained on
-    \texttt{daily} with seed 42.}
+    \caption{One day on \texttt{shifted\_peak} (evaluation seed 3000): full (left) and
+    reduced observation (right), both trained on \texttt{daily} with seed 42.}
     \label{fig:trace_shifted}
 \end{figure}
 
-Figure~\ref{fig:trace_shifted} shows one such day. The full controller does not
-scale up at 18:00, the time of the peak during training: it waits for the demand
-to rise. It is nevertheless late, and its queue exceeds 200 requests before the
-peak at 20:00. The reduced controller handles the peak with more servers, but it
-repeatedly starts and stops a server at night, which creates many short queues.
+Figure~\ref{fig:trace_shifted} shows one such day. The full controller does not scale up
+at 18:00, the time of the peak during training: it waits for the demand to rise. It is
+nevertheless late, and its queue exceeds 200 requests before the peak at 20:00. The
+reduced controller handles the peak with more servers, but it often keeps a single
+server at night, which creates many short queues.
 
-All in all, the extra signals, especially the time cues, improve the overall performance.
-At the same time, it may introduce an extra bias that hampers the generalization abilities of our model.
+\subsection{Markov property with less information}
+With the reduced observation $\hat{s}_t = (n_t, q_t, d_t, p_{1,t}, \ldots, p_{K,t})$, the
+reasoning of Section~\ref{sec:mdp} breaks at its first step: without $\sin(\theta_t)$ and
+$\cos(\theta_t)$, the hour, $\lambda_t$ and $R_t$ are unknown. The same observation can
+occur at any time of the day and be followed by very different demands, so it is not
+Markovian. The previous demand is missing as well, so the controller cannot even infer a
+trend, although this is important to order servers in advance.
 
-\subsection{Markovian property for reduced observation}
-By reducing the observed state $\hat{s}_t \in \hat{\mathcal{S}}$ at time step $t$ to
-\begin{equation*}
-    \hat{s}_t = \left(
-        n_t, q_t, d_t,
-        p_{1,t}, \ldots, p_{K,t}
-    \right)
-\end{equation*}
-we lose all explicit time information and we reduce our demand history to the current arrivals.
-Without this knowledge, we cannot determine the next state (probability) only from our current state.
-Particularly, the next demand $D_{t+1}$ is directly connected to the previous residual $R_t$ whose computation requires the time of day $h_t$.
-In lack of the time encodings $\sin(\theta_t)$ and $\cos(\theta_t)$, $T_\textday$ many next states are technically possible to follow the current state because that many values for $h_t$ could be assumed.
-As a result, the process loses its Markovian property.
-
-For our DQN controller, this implies that learning to assess the current environment state and predicting an adequate action, based only on the reduced observation, may become much harder.
-Before, it was theoretically possible for the DQN to learn a demand pattern throughout the day and adapting its decisions to the thereby gained foresight.
-Without the notion of day time, it is harder to account for the time-dependent evolution demand load as all time steps are treated the same.
-
-This is even reinforced by also excluding the previous demand $d_{t-1}$ from the observation.
-With only one demand given, the model cannot infer a temporal trend and the future development of the demands.
-Yet, this is very crucial to make well-founded and longer-term decisions on the amount of servers required in the near future.
-
-\subsection{Impact of hiding the demand scenario}
-A similar impact can can be observed when hiding the scenario to the MDP.
-In our transition mechanism, we require the scenario to parametrize the evening Gaussian peak function $G_2$.
-Without knowing if the peak is shifted or not, we cannot compute the correct expected arrivals $\lambda_{t+1}$.
-As a result, we cannot determine the next state only based on the given information, so the observation is not Markovian anymore.
-
+Hiding the scenario has a similar effect: without knowing whether the evening peak is at
+18:00 or at 20:00, $\lambda_{t+1}$ cannot be computed, even with the full observation. In
+both cases, the problem becomes partially observable.
 
 % ==================================================
 \section{Critical analysis}
 % ==================================================
 
 \subsection{Discount factor and switch cost}
-% --------------------------------------------------
-We study the discount factor $\gamma$, which sets how far the agent looks ahead,
-and the switch cost, to see whether it corrects the unstable number of switches
-of Section~\ref{sec:dqn_comparison}. We change one factor at a time, on \texttt{daily}, our reference profile. The
-same configurations can be run on the two other profiles, but we only did so
-for one case, described below.
+We study the discount factor, which sets how far the agent looks ahead, and the switch
+cost, to see whether it corrects the unstable number of switches of
+Section~\ref{sec:dqn_comparison}. We change one factor at a time, on \texttt{daily}. The
+modified switch cost is only used for training: all agents are evaluated with the
+default value ($0.04$). As agents trained with another reward do not optimize this
+score, we compare them on the raw quantities (Table~\ref{tab:factors}).
 
 \begin{table}[H]
     \centering
@@ -760,7 +480,7 @@ for one case, described below.
     \caption{Influence of $\gamma$ and of the training switch cost on
     \texttt{daily}. Reference: $\gamma = 0.99$, switch cost $0.04$. Servers:
     cost without the switches. Queue: queue penalty. Standard deviations as in
-    Table~\ref{tab:dqn_comparison}.}
+    Table~\ref{tab:results}.}
     \label{tab:factors}
 \end{table}
 
@@ -771,12 +491,11 @@ servers and accepts much longer queues.
 
 \textbf{Switch cost.} With $0.1$, the switches fall from $48.27$ to $17.07$ and
 become stable between runs, for a higher server cost. A value of $0.3$ brings
-little more. As switches are the most frequent on \texttt{volatile}, we made one additional
-run there with $0.1$ (not shown in Table~\ref{tab:factors}): the switches fall
-from $76.67$ to $36.40$, without a higher server cost or any dropped request.
+little more. We repeated the experiment with $0.1$ on \texttt{volatile}, where switches
+are the most frequent: they fall from $76.67$ to $36.40$, without a higher server cost or
+any dropped request.
 
 \subsection{Sample efficiency and computational cost}
-% --------------------------------------------------
 One run uses $28\,800$ interactions and takes about 39 seconds on a CPU. On
 \texttt{daily}, the validation reward exceeds that of \texttt{threshold} from day
 25 ($7\,200$ interactions) and reaches that of \texttt{personal} around day 60
@@ -784,32 +503,41 @@ One run uses $28\,800$ interactions and takes about 39 seconds on a CPU. On
 actions would not be acceptable on a real system: a simulator is needed.
 
 \subsection{Learned controller versus tuned threshold policy}
-% --------------------------------------------------
 The result strongly depends on the tuning of the baseline. With the supplied
 thresholds, \texttt{personal} only reaches $-63.81$ on \texttt{daily}: tuning two
 values removes most of the advantage of the DQN.
 \begin{itemize}
-    \item \textbf{Outperform:} on \texttt{daily} and \texttt{shifted\_peak}, the
-    DQN keeps about 2 points of advantage and drops no request. A possible reason
-    is that it observes the time of day and can prepare for the evening peak.
-    \item \textbf{Equal:} on \texttt{volatile}, the difference is smaller than the
-    variability between runs. The demand is noisier, so anticipation helps less.
+    \item \textbf{Outperform:} the DQN clearly beats the supplied threshold policy.
+    On \texttt{shifted\_peak}, it also keeps about 2 points of advantage over
+    \texttt{personal}, and it drops no request. A possible reason is that it
+    observes the time of day and can prepare for the evening peak.
+    \item \textbf{Equal:} on \texttt{daily} and \texttt{volatile}, the difference
+    with \texttt{personal} is not larger than the variability between training
+    runs or between computers.
     \item \textbf{Underperform:} this can happen if the training is too short or
     the reward badly chosen. A threshold policy is also easier to tune and to
     interpret.
 \end{itemize}
-These conclusions rely on three training runs per configuration, so small
-differences should be interpreted with caution.
+
+\subsection{Limitations}
+Our conclusions rely on three training runs per configuration, and the results also
+change from one computer to another, so small differences should be interpreted with
+caution. More training seeds would be needed to confirm the advantage of the DQN on
+\texttt{shifted\_peak}. The discount factor and the switch cost were mainly studied on
+\texttt{daily}, one at a time, so we do not know how they interact. Finally, everything
+was trained and evaluated in the same simulator, whose assumptions
+(Section~\ref{sec:markov}) are simpler than a real system.
 
 % ==================================================
 \section*{Contributions}
 % ==================================================
 
-\hspace*{\parindent}\textbf{Jonas Keller} (tasks A.1, A.2, B.1, B.2 and Part~C): system dynamics and
+\noindent \textbf{Jonas Keller} (assignment tasks A.1, A.2, B.1, B.2 and Part~C): system dynamics and
 MDP formalization, implementation of the DQN and of its training procedure,
 reduced observation and generalization study.
 
-\textbf{Loïc Thin} (tasks A.3, A.4, B.3, B.4, B.5 and Part~D): evaluation of the
+\medskip
+\noindent\textbf{Loïc Thin} (assignment tasks A.3, A.4, B.3, B.4, B.5 and Part~D): evaluation of the
 baselines, design and tuning of \texttt{personal}, termination and truncation,
 training metrics and greedy validation, comparison of the DQN with the baselines,
 and critical analysis.
